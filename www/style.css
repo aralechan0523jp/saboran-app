@@ -798,7 +798,7 @@ body.dark button.save-btn { background: var(--theme); color: var(--theme-on); bo
   transform: translateX(-50%) translateY(8px);
   background: rgba(17, 24, 39, 0.92); color: #fff;
   padding: 10px 18px; border-radius: 999px; font-size: 14px; width: max-content; max-width: 92vw;
-  opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 60;
+  opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 240;
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .timer-time .end-time { font-size: 13px; color: #6b7280; min-height: 16px; }
@@ -846,6 +846,9 @@ input.over-limit { border-color: #dc2626 !important; }
 
 /* 自前モーダル */
 .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-start; justify-content: center; padding: 18vh 20px 20px; z-index: 100; }
+/* トークン0ダイアログは設定ドロワー(100)・タスク完了(210)・初回案内(220)より上。
+   「準備中」トーストはさらに上(240)で見える */
+.token-zero-overlay { z-index: 230; align-items: center; padding: 20px; }
 .modal-box { background: #fff; color: #111827; border-radius: 16px; padding: 18px; width: 100%; max-width: 340px; }
 body.dark .modal-box { background: #1f2937; color: #f9fafb; }
 .modal-title { margin: 0 0 12px; font-size: 15px; }
@@ -1398,3 +1401,8 @@ body.dark button.onboarding-next{background:#ec4899;color:#fff}
   .onboarding-dots{margin-bottom:10px}
   button.onboarding-next{padding:12px}
 }
+.dev-app-row{display:flex;align-items:center;gap:14px;padding:12px 2px;border-bottom:1px solid var(--border,#e7dfc8);font-weight:700}
+.dev-app-row:last-child{border-bottom:none}
+.dev-app-row img{width:44px;height:44px;border:1px solid #000;border-radius:10px;object-fit:cover;flex:none;box-sizing:border-box}
+
+.token-ad-btn:disabled{background:#9ca3af;color:#fff;opacity:.6}
