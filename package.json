@@ -1,0 +1,22 @@
+{
+  "name": "saboran-capacitor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "みまもりサボらんタイマー iOSアプリ化（Capacitor）準備用。web本体は ../../pomodoro-app/site-mimamoru が正。",
+  "scripts": {
+    "sync-web": "node scripts/sync-web.mjs",
+    "cap:sync": "npm run sync-web && npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/app": "^9.0.0",
+    "@capacitor/core": "^9.0.0",
+    "@capacitor/ios": "^9.0.0",
+    "@capacitor/splash-screen": "^9.0.0",
+    "@capacitor/status-bar": "^9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.0.0",
+    "typescript": "^7.1.2"
+  },
+  "type": "module"
+}
