@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>監視でスマホデトックス！？みまもりサボらんタイマー</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<meta name="theme-color" content="#fcf8ec">
+<meta name="apple-mobile-web-app-title" content="サボらん">
+<link rel="stylesheet" href="style.css?v=20261221j">
+</head>
+<body>
+<div id="loading"><img src="icons/icon-192.png" alt=""><div class="loading-spin"></div><p>読み込み中…</p></div>
+<main>
+  <div class="theme-row topbar"><span class="theme-left"><button type="button" id="btn-settings-open" class="gear-btn hidden" aria-label="設定を開く"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M19.60 12.00L21.98 12.63L21.24 15.83L18.83 15.34L17.37 17.37L18.61 19.50L15.83 21.24L14.46 19.19L12.00 19.60L11.37 21.98L8.17 21.24L8.66 18.83L6.63 17.37L4.50 18.61L2.76 15.83L4.81 14.46L4.40 12.00L2.02 11.37L2.76 8.17L5.17 8.66L6.63 6.63L5.39 4.50L8.17 2.76L9.54 4.81L12.00 4.40L12.63 2.02L15.83 2.76L15.34 5.17L17.37 6.63L19.50 5.39L21.24 8.17L19.19 9.54Z"/><circle cx="12" cy="12" r="3.2"/></svg></button><button type="button" id="account-label" class="name-pill hidden" title="クリックで名前を変更"></button></span><button id="btn-theme" type="button" class="theme-toggle">🌙 ダーク</button></div>
+
+  <!-- Supabase 未設定の案内（config.js が無い / プレースホルダのまま） -->
+  <div id="view-unconfigured" class="notice hidden">
+    <strong>Supabase が未設定です。</strong>
+    <p>
+      このページと同じ場所に <code>config.js</code> を置き、
+      Supabase の URL と anon key を設定してください。
+      お手本は <code>config.example.js</code>、手順は README.md にあります。
+    </p>
+  </div>
+
+  <!-- ログインなしではじめる（新規） -->
+  <section id="view-start" class="card hidden">
+    <h2><svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>はじめまして</h2>
+    <p id="invite-banner" class="notice hidden">招待リンクから来ました。名前を入れて「はじめる」を押すと、みまもりペアが成立します。</p>
+    <label for="start-name">名前</label>
+    <input id="start-name" type="text" autocomplete="nickname">
+    <label>役割</label>
+    <div class="start-role">
+      <button type="button" data-startrole="performer" class="active">サボらん<span class="role-sub">タイマーを使う</span></button>
+      <button type="button" data-startrole="supervisor">みまもり<span class="role-sub">サボってないか監視</span></button>
+    </div>
+    <p class="muted">役割はあとから設定で変更できます。</p>
+    <p id="anon-error" class="error"></p>
+    <button id="btn-start-anon" type="button">はじめる</button>
+    <p class="muted start-login-link"><button type="button" id="btn-show-login" class="linklike">既存アカウントでログイン</button></p>
+  </section>
+
+  <!-- ログイン / 新規登録 -->
+  <section id="view-auth" class="card hidden">
+    <h2><svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>既存アカウントでログイン</h2>
+    <label for="auth-email">メールアドレス</label>
+    <input id="auth-email" type="email" autocomplete="email">
+    <label for="auth-password">パスワード</label>
+    <input id="auth-password" type="password" autocomplete="current-password">
+    <p id="auth-error" class="error"></p>
+    <button id="btn-signin" type="button">ログイン</button>
+    <button id="btn-signup" type="button" class="secondary">新規登録</button>
+    <p class="muted">新規登録すると確認メールが届く場合があります。メール内のリンクを開いてからログインしてください。</p>
+    <p class="muted start-login-link"><button type="button" id="btn-show-start" class="linklike">ログインなしではじめる</button></p>
+  </section>
+
+  <!-- プロフィール登録（初回のみ） -->
+  <section id="view-profile" class="card hidden">
+    <h2><svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>はじめに登録してください</h2>
+    <label for="profile-name">表示名</label>
+    <input id="profile-name" type="text">
+    <label for="profile-role">役割</label>
+    <select id="profile-role">
+      <option value="performer">サボらん人</option>
+      <option value="supervisor">みまもる人</option>
+    </select>
+    <p id="profile-error" class="error"></p>
+    <button id="btn-save-profile" type="button">登録する</button>
+  </section>
+
+  <!-- サボらん人画面（タブ: タイマー / 履歴 / 登録） -->
+  <section id="view-performer" class="hidden">
+    <div class="tab-panel" id="panel-perf-timer">
+      <div class="card timer-card">
+        <p class="watch-line"><span id="watch-dot" class="dot"></span><span id="watch-text">みまもり: 未接続</span></p>
+        <p id="reserve-late-note" class="reserve-late-note hidden"></p>
+
+        <div id="timer-idle">
+          <div class="timer-preview-row">
+            <button type="button" class="task-step-btn" id="timer-task-minus" aria-label="タスク時間を5分減らす">−</button>
+            <div class="timer-wrap preview-wrap">
+              <svg class="timer-ring preview-ring" width="144" height="144" viewBox="0 0 180 180">
+                <circle class="track" cx="90" cy="90" r="80" fill="none" stroke-width="3"></circle>
+                <circle class="prog" cx="90" cy="90" r="80" fill="none"
+                  stroke-width="3" stroke-linecap="butt"
+                  stroke-dasharray="502.65" stroke-dashoffset="502.65"></circle>
+              </svg>
+              <div class="timer-time">
+                <span id="preview-text">25:00</span>
+                <button type="button" class="sound-chip" aria-label="終了時の音の切り替え">♪ チャイム</button>
+              </div>
+            </div>
+            <button type="button" class="task-step-btn" id="timer-task-plus" aria-label="タスク時間を5分増やす">＋</button>
+          </div>
+          <div id="accent-row" class="accent-row" role="group" aria-label="タイマーの色">
+            <button type="button" class="accent-dot" data-accent="#ef4444" style="--dot:#ef4444" aria-label="赤"></button>
+            <button type="button" class="accent-dot" data-accent="#f97316" style="--dot:#f97316" aria-label="オレンジ"></button>
+            <button type="button" class="accent-dot" data-accent="#eab308" style="--dot:#eab308" aria-label="黄色"></button>
+            <button type="button" class="accent-dot" data-accent="#ec4899" style="--dot:#ec4899" aria-label="ピンク"></button>
+            <button type="button" class="accent-dot" data-accent="#1e40af" style="--dot:#1e40af" aria-label="ネイビー"></button>
+            <button type="button" class="accent-dot" data-accent="#38bdf8" style="--dot:#38bdf8" aria-label="水色"></button>
+            <button type="button" class="accent-dot" data-accent="#a855f7" style="--dot:#a855f7" aria-label="紫"></button>
+            <button type="button" class="accent-dot" data-accent="#16a34a" style="--dot:#16a34a" aria-label="緑"></button>
+            <button type="button" class="accent-dot" data-accent="#84cc16" style="--dot:#84cc16" aria-label="ライムグリーン"></button>
+            <button type="button" class="accent-dot" data-accent="#2dd4bf" style="--dot:#2dd4bf" aria-label="ミント"></button>
+            <button type="button" class="accent-dot" data-accent="#262626" style="--dot:#262626; border-color:#9ca3af" aria-label="黒"></button>
+            <button type="button" class="accent-dot" data-accent="#f8fafc" style="--dot:#f8fafc; border-color:#9ca3af" aria-label="白"></button>
+          </div>
+          <div class="form-grid">
+            <div class="cell cell-wide">
+              <label for="task-name">タスク名</label>
+              <input id="task-name" type="text" placeholder="例: 勉強">
+            </div>
+          <div class="preset-row" role="group" aria-label="プリセット">
+            <button type="button" class="preset-chip" data-preset="light">軽め 15分</button>
+            <button type="button" class="preset-chip" data-preset="focus">集中 25分×4</button>
+            <button type="button" class="preset-chip" data-preset="deep">ガッツリ 50分×2</button>
+          </div>
+            <div class="cell">
+              <label for="task-mode">タイプ</label>
+              <select id="task-mode">
+                <option value="single">1回</option>
+                <option value="cycle">サイクル</option>
+              </select>
+            </div>
+            <div id="cycle-settings" class="contents hidden">
+              <div class="cell">
+                <label for="task-sets">セット数</label>
+                <select id="task-sets">
+                  <option value="2">2セット</option>
+                  <option value="3">3セット</option>
+                  <option value="4" selected>4セット</option>
+                  <option value="5">5セット</option>
+                  <option value="6">6セット</option>
+                </select>
+              </div>
+              <div class="cell">
+                <label for="task-focus-minutes">タスク時間</label>
+                <select id="task-focus-minutes">
+                  <option value="15">15分</option>
+                  <option value="20">20分</option>
+                  <option value="25" selected>25分</option>
+                  <option value="30">30分</option>
+                  <option value="40">40分</option>
+                  <option value="50">50分</option>
+                  <option value="custom">カスタム</option>
+                </select>
+                <input id="task-focus-custom" type="number" class="custom-min hidden" min="1" max="180" inputmode="numeric" placeholder="分数を入力（1〜180）">
+              </div>
+              <div class="cell">
+                <label for="task-break-minutes">間休憩</label>
+                <select id="task-break-minutes">
+                  <option value="3">3分</option>
+                  <option value="5" selected>5分</option>
+                  <option value="10">10分</option>
+                  <option value="15">15分</option>
+                  <option value="custom">カスタム</option>
+                </select>
+                <input id="task-break-custom" type="number" class="custom-min hidden" min="1" max="180" inputmode="numeric" placeholder="分数を入力（1〜180）">
+              </div>
+            </div>
+            <div class="cell" id="single-minutes-row">
+              <label for="task-minutes">タスク時間</label>
+              <select id="task-minutes">
+                <option value="15">15分</option>
+                <option value="25" selected>25分</option>
+                <option value="50">50分</option>
+                <option value="custom">カスタム</option>
+              </select>
+              <input id="task-minutes-custom" type="number" class="custom-min hidden" min="1" max="180" inputmode="numeric" placeholder="分数を入力（1〜180）">
+            </div>
+          <div class="cell" id="longbreak-row">
+              <label for="task-longbreak">長休憩</label>
+              <select id="task-longbreak">
+                <option value="15" selected>15分</option>
+                <option value="20">20分</option>
+                <option value="25">25分</option>
+                <option value="30">30分</option>
+                <option value="custom">カスタム</option>
+              </select>
+              <input id="task-longbreak-custom" type="number" class="custom-min hidden" min="1" max="180" inputmode="numeric" placeholder="分数を入力（1〜180）">
+            </div>
+            <div class="cell" id="sound-row">
+              <label for="sound-select">終了時の音</label>
+              <select id="sound-select">
+                <option value="off">無音</option>
+                <option value="chime" selected>チャイム</option>
+                <option value="bell">ベル</option>
+                <option value="alert">アラート</option>
+                <option value="bird">さえずり</option>
+                <option value="micro">電子音</option>
+                <option value="melody">メロディ</option>
+              </select>
+            </div>
+          </div>
+          <p id="start-error" class="error"></p>
+          <button id="btn-start" type="button">サボらんをはじめる</button>
+        </div>
+
+        <div id="timer-active" class="hidden">
+          <div class="timer-wrap">
+            <svg class="timer-ring" width="180" height="180" viewBox="0 0 180 180">
+              <circle class="track" cx="90" cy="90" r="80" fill="none" stroke-width="3"></circle>
+              <circle id="ring-prog" class="prog" cx="90" cy="90" r="80" fill="none"
+                stroke-width="3" stroke-linecap="butt"
+                stroke-dasharray="502.65" stroke-dashoffset="0"></circle>
+            </svg>
+            <div class="timer-time">
+              <small id="timer-end" class="end-time"></small>
+              <span id="timer-text">25:00</span>
+              <small id="timer-task"></small>
+              <button type="button" class="sound-chip" aria-label="終了時の音の切り替え">♪ チャイム</button>
+            </div>
+          </div>
+          <p id="cycle-info" class="center muted"></p>
+          <p id="timer-status" class="center muted"></p>
+          <p id="timer-error" class="error"></p>
+                    <div class="auto-advance-row"><span>自動で進む</span><button type="button" class="goal-switch btn-auto-advance" aria-label="自動で進むのオンオフ"><i></i></button></div>
+          <button id="btn-pause" type="button" class="secondary">一時停止</button>
+          <button id="btn-resume" type="button" class="hidden">再開する</button>
+          <button id="btn-finish" type="button" class="big" disabled>完了する</button>
+          <button id="btn-abandon" type="button" class="secondary">中断する</button>
+        </div>
+
+        <div id="timer-break" class="hidden">
+          <div class="timer-wrap">
+            <svg class="timer-ring" width="180" height="180" viewBox="0 0 180 180">
+              <circle class="track" cx="90" cy="90" r="80" fill="none" stroke-width="3"></circle>
+              <circle id="ring-prog-break" class="prog break" cx="90" cy="90" r="80" fill="none"
+                stroke-width="3" stroke-linecap="butt"
+                stroke-dasharray="502.65" stroke-dashoffset="0"></circle>
+            </svg>
+            <div class="timer-time">
+              <small id="break-end" class="end-time"></small>
+              <span id="break-text">05:00</span>
+              <small id="break-label">休憩中</small>
+              <button type="button" class="sound-chip" aria-label="終了時の音の切り替え">♪ チャイム</button>
+            </div>
+          </div>
+          <p id="break-status" class="center muted"></p>
+          <button id="btn-break-next" type="button" class="big">次のサボらんをはじめる</button>
+          <button id="btn-break-repeat" type="button" class="secondary hidden">もう一度同じ内容ではじめる</button>
+          <div class="auto-advance-row"><span>自動で進む</span><button type="button" class="goal-switch btn-auto-advance" aria-label="自動で進むのオンオフ"><i></i></button></div>
+          <button id="btn-break-end" type="button" class="secondary">サイクルをやめる</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-panel hidden" id="panel-perf-history">
+      <div class="card">
+        <div class="cal">
+          <div class="cal-head">
+            <button type="button" class="mini" data-calnav-perf="-1">＜</button>
+            <span class="cal-title" id="cal-title-perf"></span>
+            <button type="button" class="mini" data-calnav-perf="1">＞</button>
+          </div>
+          <div class="cal-grid cal-week" id="cal-weekhead-perf"><span class="sun">日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="sat">土</span></div>
+          <div class="cal-grid" id="cal-days-perf"></div>
+          <div class="cal-foot">
+            <span class="cal-today" id="cal-today-perf"></span>
+            <button type="button" id="hist-all-perf" class="secondary hidden">すべて表示</button>
+          </div>
+        </div>
+        <div id="history-performer"><p class="muted">まだ記録がありません。</p></div>
+      </div>
+    </div>
+
+    <div class="tab-panel hidden" id="panel-perf-pair">
+      <div class="card">
+        <h2><svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5M18 5v6M15 8h6"/></svg>ペア登録</h2>
+        <button id="btn-invite" type="button" class="secondary">招待コードを表示</button>
+        <button id="btn-invite-link" type="button" class="secondary">招待リンクを送る</button>
+        <code id="invite-code" class="invite"></code>
+        <div id="pair-list-performer"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- みまもる人画面（タブ: 状態 / 履歴 / 登録） -->
+  <section id="view-supervisor" class="hidden">
+    <div class="tab-panel" id="panel-sup-live">
+      <div class="live-view-toggle"><button type="button" data-liveview="card">カード</button><button type="button" data-liveview="list">リスト</button></div>
+      <div id="live-list"><p class="muted">読み込み中…</p></div>
+    </div>
+
+    <div class="tab-panel hidden" id="panel-sup-history">
+      <div id="sup-person-filter" class="person-filter hidden"></div>
+      <div class="card">
+        <div class="cal">
+          <div class="cal-head">
+            <button type="button" class="mini" data-calnav-sup="-1">＜</button>
+            <span class="cal-title" id="cal-title-sup"></span>
+            <button type="button" class="mini" data-calnav-sup="1">＞</button>
+          </div>
+          <div class="cal-grid cal-week" id="cal-weekhead-sup"><span class="sun">日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="sat">土</span></div>
+          <div class="cal-grid" id="cal-days-sup"></div>
+          <div class="cal-foot">
+            <span class="cal-today" id="cal-today-sup"></span>
+            <button type="button" id="hist-all-sup" class="secondary hidden">すべて表示</button>
+          </div>
+        </div>
+        <div id="history-supervisor"><p class="muted">まだ記録がありません。</p></div>
+      </div>
+    </div>
+
+    <div class="tab-panel hidden" id="panel-sup-pair">
+      <div class="card">
+        <h2><svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5M18 5v6M15 8h6"/></svg>ペア登録</h2>
+        <label for="join-code">サボらん人から受け取った招待コード</label>
+        <input id="join-code" type="text" maxlength="6" placeholder="6文字のコード" style="text-transform: uppercase;">
+        <p id="join-error" class="error"></p>
+        <p id="join-ok" class="ok"></p>
+        <button id="btn-join" type="button">このコードでつなぐ</button>
+        <div id="pair-list-supervisor"></div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- 予約（両役割共通。みまもり側は相手を選んでサーバーへ予約） -->
+  <section id="view-reserve" class="hidden">
+    <div class="tab-panel" id="panel-reserve">
+      <div id="reserve-person-filter" class="person-filter reserve-person-filter hidden"></div>
+      <div class="card">
+        <h2><svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>予約</h2>
+        <div id="reserve-list"></div>
+        <button type="button" id="btn-reserve-new">＋ 新規予約</button>
+        <div id="reserve-form" class="hidden">
+        <h2 id="reserve-form-title">新規予約</h2>
+        <div class="reserve-at-box" id="reserve-at-box">
+          <div class="reserve-date-chips" id="reserve-date-chips" role="group" aria-label="開始日"></div>
+          <div class="reserve-cal hidden" id="reserve-cal">
+            <div class="reserve-cal-head">
+              <button type="button" class="reserve-cal-nav" id="reserve-cal-prev" aria-label="前の月">‹</button>
+              <span class="reserve-cal-title" id="reserve-cal-title"></span>
+              <button type="button" class="reserve-cal-nav" id="reserve-cal-next" aria-label="次の月">›</button>
+            </div>
+            <div class="reserve-cal-week" id="reserve-cal-week" aria-hidden="true">
+              <span class="sun">日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="sat">土</span>
+            </div>
+            <div class="reserve-cal-grid" id="reserve-cal-grid"></div>
+          </div>
+          <div class="reserve-at-row">
+            <button type="button" class="reserve-at-summary" id="reserve-at-summary" aria-expanded="false" aria-controls="reserve-cal" aria-label="カレンダーを開閉"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><span id="reserve-at-date-text"></span></button>
+            <div class="reserve-time-col">
+            <input id="reserve-time-input" class="reserve-time-input" type="text" inputmode="numeric"
+                   autocomplete="off" aria-label="開始時刻（数字入力可）" maxlength="5">
+          <div class="reserve-time-steps">
+            <span class="reserve-step-label">時</span>
+            <span class="reserve-step-label">分</span>
+            <button type="button" class="reserve-step-btn" id="reserve-hour-minus" aria-label="1時間戻す">−</button>
+            <button type="button" class="reserve-step-btn" id="reserve-hour-plus" aria-label="1時間進める">＋</button>
+            <button type="button" class="reserve-step-btn" id="reserve-min-minus" aria-label="5分戻す">−</button>
+            <button type="button" class="reserve-step-btn" id="reserve-min-plus" aria-label="5分進める">＋</button>
+          </div>
+            </div>
+          </div>
+          <div class="reserve-preview-row">
+            <button type="button" class="reserve-task-step-btn" id="reserve-task-minus" aria-label="タスク時間を5分減らす">−</button>
+            <div class="timer-wrap preview-wrap reserve-preview-wrap" id="reserve-preview-wrap">
+            <svg class="timer-ring preview-ring reserve-preview-ring" width="144" height="144" viewBox="0 0 180 180" aria-hidden="true">
+              <circle class="track" cx="90" cy="90" r="80" fill="none" stroke-width="3"></circle>
+              <circle class="prog" cx="90" cy="90" r="80" fill="none"
+                stroke-width="3" stroke-linecap="butt"
+                stroke-dasharray="502.65" stroke-dashoffset="502.65"></circle>
+            </svg>
+            <div class="timer-time">
+              <span id="reserve-preview-text">25:00</span>
+              <small id="reserve-preview-sets" class="hidden"></small>
+              <button type="button" class="reserve-sound-chip" id="reserve-preview-sound" aria-label="終了時の音の切り替え">♪ チャイム</button>
+            </div>
+            </div>
+            <button type="button" class="reserve-task-step-btn" id="reserve-task-plus" aria-label="タスク時間を5分増やす">＋</button>
+          </div>
+        </div>
+        <div id="reserve-accent-row" class="accent-row reserve-accent-row" role="group" aria-label="タイマーの色">
+          <button type="button" class="reserve-accent-dot" data-reserve-accent="#ef4444" style="--dot:#ef4444" aria-label="赤"></button>
+          <button type="button" class="reserve-accent-dot" data-reserve-accent="#f97316" style="--dot:#f97316" aria-label="オレンジ"></button>
+          <button type="button" class="reserve-accent-dot" data-reserve-accent="#eab308" style="--dot:#eab308" aria-label="黄色"></button>
+          <button type="button" class="reserve-accent-dot" data-reserve-accent="#ec4899" style="--dot:#ec4899" aria-label="ピンク"></button>
+          <button type="button" class="reserve-accent-dot" data-reserve-accent="#1e40af" style="--dot:#1e40af" aria-label="ネイビー"></button>
+          <button type="button" class="reserve-accent-dot" data-reserve-accent="#38bdf8" style="--dot:#38bdf8" aria-label="水色"></button>
+          <button type="button" class="reserve-accent-dot" data-reserve-accent="#a855f7" style="--dot:#a855f7" aria-label="紫"></button>
+          <button type="button" class="reserve-accent-dot" data-reserve-accent="#16a34a" style="--dot:#16a34a" aria-label="緑"></button>
+          <button type="button" class="reserve-accent-dot" data-reserve-accent="#84cc16" style="--dot:#84cc16" aria-label="ライムグリーン"></button>
+          <button type="button" class="reserve-accent-dot" data-reserve-accent="#2dd4bf" style="--dot:#2dd4bf" aria-label="ミント"></button>
+          <button type="button" class="reserve-accent-dot" data-reserve-accent="#262626" style="--dot:#262626; border-color:#9ca3af" aria-label="黒"></button>
+          <button type="button" class="reserve-accent-dot" data-reserve-accent="#f8fafc" style="--dot:#f8fafc; border-color:#9ca3af" aria-label="白"></button>
+        </div>
+        <div class="form-grid">
+          <div class="cell cell-wide">
+            <label for="reserve-task-name">タスク名</label>
+            <input id="reserve-task-name" type="text" placeholder="例: 勉強">
+          </div>
+          <div class="preset-row" id="reserve-preset-row" role="group" aria-label="プリセット"></div>
+          <div class="cell">
+            <label for="reserve-task-mode">タイプ</label>
+            <select id="reserve-task-mode">
+              <option value="single">1回</option>
+              <option value="cycle">サイクル</option>
+            </select>
+          </div>
+          <div id="reserve-cycle-settings" class="contents hidden">
+            <div class="cell">
+              <label for="reserve-task-sets">セット数</label>
+              <select id="reserve-task-sets">
+                <option value="2">2セット</option>
+                <option value="3">3セット</option>
+                <option value="4" selected>4セット</option>
+                <option value="5">5セット</option>
+                <option value="6">6セット</option>
+              </select>
+            </div>
+            <div class="cell">
+              <label for="reserve-task-focus-minutes">タスク時間</label>
+              <select id="reserve-task-focus-minutes">
+                <option value="15">15分</option>
+                <option value="20">20分</option>
+                <option value="25" selected>25分</option>
+                <option value="30">30分</option>
+                <option value="40">40分</option>
+                <option value="50">50分</option>
+                <option value="custom">カスタム</option>
+              </select>
+              <input id="reserve-task-focus-custom" type="number" class="custom-min hidden" min="1" max="180" inputmode="numeric" placeholder="分数を入力（1〜180）">
+            </div>
+            <div class="cell">
+              <label for="reserve-task-break-minutes">間休憩</label>
+              <select id="reserve-task-break-minutes">
+                <option value="3">3分</option>
+                <option value="5" selected>5分</option>
+                <option value="10">10分</option>
+                <option value="15">15分</option>
+                <option value="custom">カスタム</option>
+              </select>
+              <input id="reserve-task-break-custom" type="number" class="custom-min hidden" min="1" max="180" inputmode="numeric" placeholder="分数を入力（1〜180）">
+            </div>
+          </div>
+          <div class="cell" id="reserve-single-minutes-row">
+            <label for="reserve-task-minutes">タスク時間</label>
+            <select id="reserve-task-minutes">
+              <option value="15">15分</option>
+              <option value="25" selected>25分</option>
+              <option value="50">50分</option>
+              <option value="custom">カスタム</option>
+            </select>
+            <input id="reserve-task-minutes-custom" type="number" class="custom-min hidden" min="1" max="180" inputmode="numeric" placeholder="分数を入力（1〜180）">
+          </div>
+          <div class="cell">
+            <label for="reserve-task-longbreak">長休憩</label>
+            <select id="reserve-task-longbreak">
+              <option value="15" selected>15分</option>
+              <option value="20">20分</option>
+              <option value="25">25分</option>
+              <option value="30">30分</option>
+              <option value="custom">カスタム</option>
+            </select>
+            <input id="reserve-task-longbreak-custom" type="number" class="custom-min hidden" min="1" max="180" inputmode="numeric" placeholder="分数を入力（1〜180）">
+          </div>
+          <div class="cell">
+            <label for="reserve-sound-select">終了時の音</label>
+            <select id="reserve-sound-select">
+              <option value="off">無音</option>
+              <option value="chime" selected>チャイム</option>
+              <option value="bell">ベル</option>
+              <option value="alert">アラート</option>
+              <option value="bird">さえずり</option>
+              <option value="micro">電子音</option>
+              <option value="melody">メロディ</option>
+            </select>
+          </div>
+        </div>
+        <div class="reserve-cancel-row"><span>キャンセル不可</span><button type="button" id="reserve-cancelable" class="goal-switch" aria-pressed="false" aria-label="キャンセル不可のオンオフ"><i></i></button></div>
+        <p id="reserve-error" class="error"></p>
+        <button type="button" id="btn-reserve-add">予約する</button>
+        <button type="button" id="btn-reserve-form-close" class="secondary">閉じる</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- モチベ（両役割共通） -->
+  <section id="view-motibe" class="hidden">
+    <div id="motibe-body"><p class="muted">読み込み中…</p></div>
+  </section>
+
+</main>
+<div id="settings-backdrop" class="drawer-backdrop hidden"></div>
+<aside id="settings-drawer" class="drawer" aria-hidden="true" aria-label="設定">
+  <div class="drawer-top-btns">
+    <button type="button" id="btn-help-open" class="drawer-help" aria-label="使い方を見る">?</button>
+    <button type="button" id="btn-settings-close" class="drawer-close" aria-label="設定を閉じる">×</button>
+  </div>
+  <!-- 設定（両役割共通） -->
+  <section id="view-settings" class="hidden">
+    <div class="card settings-list-card">
+      <h2><svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M19.60 12.00L21.98 12.63L21.24 15.83L18.83 15.34L17.37 17.37L18.61 19.50L15.83 21.24L14.46 19.19L12.00 19.60L11.37 21.98L8.17 21.24L8.66 18.83L6.63 17.37L4.50 18.61L2.76 15.83L4.81 14.46L4.40 12.00L2.02 11.37L2.76 8.17L5.17 8.66L6.63 6.63L5.39 4.50L8.17 2.76L9.54 4.81L12.00 4.40L12.63 2.02L15.83 2.76L15.34 5.17L17.37 6.63L19.50 5.39L21.24 8.17L19.19 9.54Z"/><circle cx="12" cy="12" r="3.2"/></svg>設定</h2>
+      <div class="token-box">
+        <div class="token-head"><span>トークン</span><span id="token-count" class="token-count">3000 / 10000</span></div>
+        <div id="token-bar" class="token-bar" role="progressbar" aria-label="トークン残量" aria-valuemin="0" aria-valuemax="10000" aria-valuenow="3000"><i id="token-bar-fill"></i></div>
+        <div class="token-actions">
+          <button type="button" id="btn-token-ad" class="token-ad-btn">広告を見て +300</button>
+          <button type="button" id="btn-token-plan" class="token-plan-btn">有料プラン 月120円（仮）</button>
+        </div>
+      </div>
+      <button type="button" id="btn-role" class="set-row"><span>役割切替</span><span class="set-note" id="role-switch-note"></span></button>
+      <button type="button" id="btn-rename" class="set-row"><span>名前変更</span><span class="set-note" id="rename-note"></span></button>
+      <div class="theme-color-row">
+        <div id="theme-color-dots" class="theme-color-dots"></div>
+      </div>
+      <button type="button" id="btn-week-start" class="set-row"><span>週の始まり</span><span class="set-note" id="week-start-note">日曜 ›</span></button>
+      <button type="button" id="btn-goal-edit" class="set-row"><span>目標設定</span><span class="set-note">今日・今週・今月 ›</span></button>
+      <button type="button" id="btn-preset-edit" class="set-row"><span>プリセット編集</span><span class="set-note">🍓🍅🍎 ›</span></button>
+      <button type="button" id="btn-eval-edit" class="set-row hidden"><span>評価設定</span><span class="set-note">ランク ›</span></button>
+      <button type="button" id="btn-link-email" class="set-row hidden"><span>引き継ぎ用メールを設定</span></button>
+      <button type="button" id="btn-switch-account" class="set-row hidden"><span>既存アカウントに切り替える</span></button>
+    </div>
+    <div class="card settings-list-card settings-bottom-card">
+      <button type="button" id="btn-privacy" class="set-row"><span>プライバシーポリシー</span><span class="set-note">›</span></button>
+      <a class="set-row contact-row" href="mailto:odimaimai.0102@gmail.com?subject=%E3%81%BF%E3%81%BE%E3%82%82%E3%82%8A%E3%82%B5%E3%83%9C%E3%82%89%E3%82%93%E3%82%BF%E3%82%A4%E3%83%9E%E3%83%BC%20%E3%81%8A%E5%95%8F%E3%81%84%E5%90%88%E3%82%8F%E3%81%9B"><span>お問い合わせ</span><span class="set-note">›</span></a>
+      <button type="button" id="btn-delete-account" class="set-row logout"><span>アカウントを削除する</span></button>
+      <button type="button" id="btn-signout" class="set-row logout">ログアウト</button>
+    </div>
+    <p id="settings-version" class="settings-version"></p>
+    <div class="card hidden" id="preset-edit-card">
+      <div class="sub-head"><button type="button" id="btn-preset-back" class="back-btn" aria-label="設定に戻る">‹</button><h2>プリセット編集</h2></div>
+      <div id="preset-editor"></div>
+      <button type="button" id="btn-preset-save" class="save-btn">保存する</button>
+      <button type="button" id="btn-preset-reset" class="set-row"><span>プリセットを初期値に戻す</span><span class="set-note">🍓🍅🍎</span></button>
+    </div>
+    <div class="card hidden" id="goal-edit-card">
+      <div class="sub-head"><button type="button" id="btn-goal-back" class="back-btn" aria-label="設定に戻る">‹</button><h2>目標設定</h2></div>
+      <div id="goal-editor"></div>
+      <button type="button" id="btn-goal-save" class="save-btn">保存する</button>
+    </div>
+    <div class="card hidden" id="eval-edit-card">
+      <div class="sub-head"><button type="button" id="btn-eval-back" class="back-btn" aria-label="設定に戻る">‹</button><h2>評価設定</h2></div>
+      <p class="note">100点からの減点とランク設定のカスタマイズ</p>
+      <div id="eval-editor"></div>
+      <button type="button" id="btn-eval-save" class="save-btn">保存する</button>
+      <button type="button" id="btn-eval-reset" class="set-row"><span>評価を初期値に戻す</span><span class="set-note">S〜D</span></button>
+    </div>
+    <div class="card hidden" id="privacy-card">
+      <div class="sub-head"><button type="button" id="btn-privacy-back" class="back-btn" aria-label="設定に戻る">‹</button><h2>プライバシーポリシー</h2></div>
+      <div class="privacy-body">
+      <p>「監視でスマホデトックス！？みまもりサボらんタイマー」（以下「本アプリ」）は、個人開発者「おぢ&まい」（以下「運営者」）が提供する、タイマーとペアでのみまもり機能を備えたアプリです。本ポリシーは、本アプリにおける利用者情報の取り扱いについて定めるものです。</p>
+      <p class="privacy-date">最終改定日：2026年12月21日</p>
+      <h3>1. 収集する情報</h3>
+      <p>本アプリは、機能の提供に必要な範囲で、以下の情報を収集・保存します。</p>
+      <h4>（1）アカウントに関する情報</h4>
+      <ul>
+        <li>メールアドレス（メールアドレスで登録・ログインする場合。登録せずに匿名アカウントで利用することもできます）</li>
+        <li>表示名</li>
+        <li>役割（サボらん／みまもり）</li>
+        <li>ペア関係（みまもる人・みまもられる人の対応関係）</li>
+      </ul>
+      <h4>（2）タイマーの利用に関する情報</h4>
+      <ul>
+        <li>タイマー記録（タスク名、開始時刻、終了時刻、設定時間、完了・中断の別）</li>
+        <li>離脱の記録（タイマー中に画面を離れた時刻・時間）</li>
+        <li>一時停止の記録（停止した時刻・時間、任意で入力された理由）</li>
+        <li>予約（開始予定時刻、タスク名、タイマー設定、キャンセル可否）</li>
+        <li>評価設定（ランク・点数の判定基準など）</li>
+      </ul>
+      <h4>（3）端末内にのみ保存される情報</h4>
+      <p>以下の情報は、利用者の端末内（ブラウザ／アプリのローカルストレージ）にのみ保存され、サーバーには送信されません。</p>
+      <ul>
+        <li>アプリ設定（テーマカラー、ダーク／ライト表示、週の始まりなど）</li>
+        <li>プリセット</li>
+        <li>目標設定</li>
+      </ul>
+      <p>本アプリは、位置情報、連絡先、写真、カメラ、マイク、健康データなど、上記以外の個人情報を収集しません。</p>
+      <h3>2. 利用目的</h3>
+      <p>収集した情報は、以下の目的のためにのみ利用します。</p>
+      <ul>
+        <li>タイマー機能、履歴・統計の表示など、本アプリの機能を提供するため</li>
+        <li>ペア相手（みまもる人／みまもられる人）に対して、タイマーの進行状況・記録・予約を表示するため</li>
+        <li>アカウントの認証および不正利用の防止のため</li>
+        <li>利用者からの問い合わせへの対応のため</li>
+        <li>本アプリの不具合対応・品質改善のため</li>
+      </ul>
+      <h3>3. 保存先</h3>
+      <p>アカウント情報およびタイマー記録等は、クラウドサービス「Supabase」（東京リージョン）のサーバーに保存されます。端末内保存の情報は、利用者の端末内にのみ保存されます。</p>
+      <h3>4. ペア相手への表示</h3>
+      <p>本アプリの性質上、ペアを組んだ相手には、表示名、タイマーの進行状況、タイマー記録（タスク名、離脱・一時停止の記録を含む）、予約が表示されます。ペア登録は、招待コードまたは招待リンクを用いて利用者自身の操作により行われます。ペアは設定からいつでも解除できます。</p>
+      <h3>5. 第三者への提供</h3>
+      <p>運営者は、収集した情報を第三者に販売することはありません。また、法令に基づく場合を除き、利用者の同意なく第三者に提供することはありません。</p>
+      <p>なお、情報の保存のために利用する Supabase は、運営者の委託先として情報を取り扱います。</p>
+      <h3>6. 広告・解析ツールについて</h3>
+      <p>本アプリでは Google AdSense による広告を表示する場合があります。広告配信のため、Google 等の第三者が Cookie を使用し、ユーザーの興味に応じた広告を表示することがあります。Cookie の使用はブラウザ設定で無効化できます。アクセス解析ツールは使用しません。</p>
+      <h3>7. 情報の削除</h3>
+      <p>利用者は、本アプリの設定画面にある「アカウントを削除する」から、いつでもアカウントを削除できます。アカウントを削除すると、タイマー記録、予約、ペア関係を含むアカウントに関する情報はサーバーから削除され、元に戻すことはできません。</p>
+      <p>端末内に保存された設定等は、アプリの削除またはブラウザのサイトデータ削除により消去できます。</p>
+      <h3>8. 未成年者の利用について</h3>
+      <p>未成年者が本アプリを利用する場合は、保護者の同意を得たうえで利用してください。</p>
+      <h3>9. 本ポリシーの改定</h3>
+      <p>運営者は、必要に応じて本ポリシーを改定することがあります。重要な変更を行う場合は、本アプリ内または本ページにてお知らせします。改定後のポリシーは、本ページに掲載した時点から効力を生じるものとします。</p>
+      <h3>10. 問い合わせ先</h3>
+      <p>本ポリシーおよび利用者情報の取り扱いに関する問い合わせは、以下までお願いします。</p>
+      <ul>
+        <li>運営者：おぢ&まい</li>
+        <li>連絡先：<a href="mailto:odimaimai.0102@gmail.com">odimaimai.0102@gmail.com</a></li>
+      </ul>
+      </div>
+    </div>
+  </section>
+</aside>
+
+<nav id="tabbar" class="tabbar hidden" aria-label="メニュー">
+  <button type="button" class="tab" data-tab="timer"><span class="tab-icon" id="tab-first-icon"></span><span id="tab-alert" class="tab-alert hidden"></span><span id="tab-first-label">タイマー</span></button>
+  <button type="button" class="tab" data-tab="history"><span class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><span>履歴</span></button>
+  <button type="button" class="tab" data-tab="motibe"><span class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><path d="M5 16l4.5-5 3.5 3L18 7"/><path d="M14.5 7H18v3.5"/></svg></span><span>統計</span></button>
+  <button type="button" class="tab" data-tab="reserve" id="tab-reserve"><span class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg></span><span>予約</span></button>
+  <button type="button" class="tab" data-tab="pair"><span class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5M18 5v6M15 8h6"/></svg></span><span>登録</span></button>
+</nav>
+
+<div id="countdown" class="hidden"><div id="countdown-num">3</div><p>スマホを置いてね</p><button id="btn-countdown-cancel" type="button">キャンセル</button></div>
+<div id="done-modal" class="hidden"><div class="done-card"><div class="done-title">タスク完了</div><button id="btn-done-ok" type="button">OK</button></div></div>
+
+<!-- 初回案内（5ページ）。初回起動時だけ自動表示、設定の ? からいつでも開ける -->
+<div id="onboarding" class="hidden" role="dialog" aria-modal="true" aria-label="使い方">
+  <div class="onboarding-top">
+    <span class="onboarding-pagenum" id="onboarding-page-num">01</span>
+    <button type="button" id="btn-onboarding-skip" class="onboarding-skip">スキップ</button>
+  </div>
+  <div class="onboarding-track" id="onboarding-track">
+    <section class="onboarding-page ob-intro">
+      <img class="onboarding-char" src="icons/saboran-guide.jpg" alt="サボらん">
+      <h2>監視でスマホデトックス！？</h2>
+      <p class="ob-subtitle">みまもりサボらんタイマー</p>
+      <p>スマホを置いて、集中しよう。<br>みまもり側がサボってないか<br>監視してくれるよ</p>
+    </section>
+    <section class="onboarding-page">
+      <img class="onboarding-char small" src="icons/saboran-guide.jpg" alt="" aria-hidden="true">
+      <h2>登録は、名前と役割だけ</h2>
+      <div class="ob-name" aria-hidden="true"><span>名前</span><strong>サボちゃん</strong></div>
+      <div class="onboarding-roles">
+        <div class="onboarding-role perf"><strong>サボらん</strong><span>タイマーを使う</span></div>
+        <div class="onboarding-role sup"><strong>みまもり</strong><span>サボってないか監視</span></div>
+      </div>
+    </section>
+    <section class="onboarding-page ob-pair-page">
+      <h2>ペアの作り方</h2>
+      <p class="ob-lead">どちらでもOK！</p>
+      <div class="onboarding-pair sup">
+        <h3>招待リンクで登録</h3>
+        <div class="ob-phones" aria-hidden="true">
+          <div class="ob-phone"><i></i><b class="pink">サボらん</b><span class="ob-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path d="M10 14 20 4"/><path d="M14 4h6v6"/></svg></span></div>
+          <span class="ob-arrow blue">→</span>
+          <div class="ob-phone"><i></i><b class="blue">みまもり</b><span class="ob-input">名前を入力</span></div>
+        </div>
+        <p>リンクを送って、開いてもらうだけ</p>
+      </div>
+      <div class="onboarding-pair perf">
+        <h3>コードでペア登録</h3>
+        <div class="ob-phones" aria-hidden="true">
+          <div class="ob-phone"><i></i><b class="pink">サボらん</b><span class="ob-code">A1B2C3</span></div>
+          <span class="ob-arrow pink">→</span>
+          <div class="ob-phone"><i></i><b class="blue">みまもり</b><span class="ob-code">A1B2C3</span></div>
+        </div>
+        <p>コードを見せてペアリング</p>
+      </div>
+    </section>
+    <section class="onboarding-page">
+      <h2>サボらん側</h2>
+      <p class="ob-lead">画面を表示したまま<br>スマホを置いてね。</p>
+      <div class="ob-device perf" aria-hidden="true">
+        <div class="ob-device-screen">
+          <div class="onboarding-ring"><span>25:00</span><small>♪ チャイム</small></div>
+          <div class="ob-start">サボらんをはじめる</div>
+          <i class="ob-home-bar"></i>
+        </div>
+      </div>
+      <p class="ob-bold">離れると、みまもり側にバレちゃうぞ</p>
+    </section>
+    <section class="onboarding-page">
+      <h2>みまもり側</h2>
+      <p class="ob-lead">サボらん側のタイマー画面を監視<br>集中できてるかをチェック</p>
+      <div class="ob-device sup" aria-hidden="true">
+        <div class="ob-device-screen">
+          <div class="onboarding-live">
+            <div class="ob-live-head"><span class="onboarding-live-name">サボちゃん</span><span class="onboarding-live-sub">サボらん中</span></div>
+            <div class="ob-live-ring"><span class="onboarding-live-time">18:24</span></div>
+          </div>
+          <div class="ob-chips"><span class="leave">離脱</span><span class="sabo">サボり</span><span class="rank">ランク S</span></div>
+          <i class="ob-home-bar"></i>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="onboarding-foot">
+    <div class="onboarding-dots" id="onboarding-dots" role="tablist" aria-label="ページ"></div>
+    <button type="button" id="btn-onboarding-next" class="onboarding-next">つぎへ</button>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- config.js が無い場合は読み込みエラーになるだけ（画面は真っ白にしない） -->
+<script src="config.js?v=20261207a"></script>
+<script src="app.js?v=20261221j"></script>
+</body>
+</html>
