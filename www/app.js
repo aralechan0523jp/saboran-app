@@ -155,13 +155,59 @@ window.addEventListener("pagehide", () => {
   tokenTick(Date.now(), !document.body.classList.contains("working"));
   saveTokenState();
 });
-/* 広告・有料プランは仮。広告は押すと増えるだけ、有料は準備中トースト */
+/* 広告チャージ: アプリ版はAdMobリワードを最後まで見た時だけ+300。
+   web版は実際の広告がないので押すと+300（仮）。有料は準備中トースト */
+const ADMOB_REWARD_UNIT_ID = "ca-app-pub-3940256099942544/1712485313";
+let adMobReady = null;
+let adWatching = false;
 function chargeTokens() {
   tokenState.value = Math.min(TOKEN_MAX, tokenState.value + TOKEN_AD_REWARD);
   renderTokens();
   saveTokenState();
 }
-$("btn-token-ad")?.addEventListener("click", chargeTokens);
+async function watchAdAndCharge() {
+  const cap = window.Capacitor;
+  const isNative = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
+  if (!isNative) { chargeTokens(); return true; }
+  const admob = cap.Plugins && cap.Plugins.AdMob;
+  if (!admob) { showToast("広告を読み込めませんでした"); return false; }
+  if (adWatching) return false;
+  adWatching = true;
+  try {
+    if (!adMobReady) {
+      adMobReady = (async () => {
+        try {
+          const consent = await admob.requestConsentInfo();
+          if (consent && consent.isConsentFormAvailable && consent.status === "REQUIRED") {
+            await admob.showConsentForm();
+          }
+        } catch (e) { /* 同意取得に失敗しても初期化は試す */ }
+        await admob.initialize();
+      })();
+    }
+    await adMobReady;
+    const rewarded = new Promise((resolve) => {
+      let handle = null;
+      admob.addListener("onRewardedVideoAdReward", () => {
+        if (handle && handle.remove) handle.remove();
+        resolve(true);
+      }).then((h) => { handle = h; }).catch(() => resolve(false));
+      setTimeout(() => resolve(false), 120000);
+    });
+    await admob.prepareRewardVideoAd({ adId: ADMOB_REWARD_UNIT_ID });
+    await admob.showRewardVideoAd();
+    if (await rewarded) { chargeTokens(); return true; }
+    showToast("広告を最後まで見るとチャージされます");
+    return false;
+  } catch (e) {
+    adMobReady = null;
+    showToast("広告を読み込めませんでした");
+    return false;
+  } finally {
+    adWatching = false;
+  }
+}
+$("btn-token-ad")?.addEventListener("click", watchAdAndCharge);
 $("btn-token-plan")?.addEventListener("click", () => showToast("準備中"));
 
 /* トークン0の強制ダイアログ（家計簿と同じ形。「あとで」はなし）。
@@ -208,9 +254,8 @@ function maybeShowTokenZeroDialog() {
         <button type="button" class="modal-ok">広告を見る</button>
       </div>
     </div>`;
-  overlay.querySelector(".modal-ok").addEventListener("click", () => {
-    chargeTokens(); // web版は実際の広告なしで+300
-    closeTokenZeroDialog();
+  overlay.querySelector(".modal-ok").addEventListener("click", async () => {
+    if (await watchAdAndCharge()) closeTokenZeroDialog();
   });
   overlay.querySelector(".modal-cancel").addEventListener("click", () => {
     showToast("準備中"); // 有料は近日公開なのでダイアログはそのまま
@@ -5307,10 +5352,10 @@ document.addEventListener("visibilitychange", () => {
     if(!first){localStorage.setItem(key,String(Date.now()));return;}
     if(localStorage.getItem("mimamoru-review-asked"))return;
     if(Date.now()-Number(first) < 7*24*60*60*1000)return;
-    localStorage.setItem("mimamoru-review-asked","1");
     const cap=window.Capacitor;
-    if(cap && cap.Plugins && cap.Plugins.InAppReview){
-      cap.Plugins.InAppReview.requestReview();
-    }
+    const review=cap && cap.Plugins && (cap.Plugins.CapgoInAppReview || cap.Plugins.InAppReview);
+    if(!review)return; // プラグイン未搭載の版で「聞いたこと」にしない
+    localStorage.setItem("mimamoru-review-asked","1");
+    review.requestReview();
   }catch(e){}
 })();
