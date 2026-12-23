@@ -164,16 +164,15 @@ function chargeTokens() {
   tokenState.value = Math.min(TOKEN_MAX, tokenState.value + TOKEN_AD_REWARD);
   renderTokens();
   saveTokenState();
-  const pct = Math.round((TOKEN_AD_REWARD / TOKEN_BASE) * 100);
   const head = document.querySelector(".token-head");
   if (head) {
     const el = document.createElement("span");
     el.className = "token-plus";
-    el.textContent = `+${pct}%`;
+    el.textContent = "✨";
     head.appendChild(el);
     setTimeout(() => el.remove(), 1600);
   }
-  showToast(`トークン +${pct}%`);
+  showToast("チャージ完了");
 }
 async function watchAdAndCharge() {
   const cap = window.Capacitor;
