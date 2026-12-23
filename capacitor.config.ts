@@ -8,7 +8,7 @@ const config: CapacitorConfig = {
   webDir: 'www',
   backgroundColor: '#fcf8ec',
   ios: {
-    contentInset: 'automatic',
+    contentInset: 'never',
   },
 };
 
