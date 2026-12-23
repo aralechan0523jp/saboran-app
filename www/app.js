@@ -164,6 +164,16 @@ function chargeTokens() {
   tokenState.value = Math.min(TOKEN_MAX, tokenState.value + TOKEN_AD_REWARD);
   renderTokens();
   saveTokenState();
+  const pct = Math.round((TOKEN_AD_REWARD / TOKEN_BASE) * 100);
+  const head = document.querySelector(".token-head");
+  if (head) {
+    const el = document.createElement("span");
+    el.className = "token-plus";
+    el.textContent = `+${pct}%`;
+    head.appendChild(el);
+    setTimeout(() => el.remove(), 1600);
+  }
+  showToast(`トークン +${pct}%`);
 }
 async function watchAdAndCharge() {
   const cap = window.Capacitor;
@@ -173,6 +183,8 @@ async function watchAdAndCharge() {
   if (!admob) { showToast("広告を読み込めませんでした"); return false; }
   if (adWatching) return false;
   adWatching = true;
+  const adBtn = $("btn-token-ad");
+  if (adBtn) { adBtn.disabled = true; adBtn.textContent = "広告を読み込み中…"; }
   try {
     if (!adMobReady) {
       adMobReady = (async () => {
@@ -186,17 +198,18 @@ async function watchAdAndCharge() {
       })();
     }
     await adMobReady;
-    const rewarded = new Promise((resolve) => {
-      let handle = null;
-      admob.addListener("onRewardedVideoAdReward", () => {
-        if (handle && handle.remove) handle.remove();
-        resolve(true);
-      }).then((h) => { handle = h; }).catch(() => resolve(false));
-      setTimeout(() => resolve(false), 120000);
+    let earned = false;
+    const handles = [];
+    handles.push(await admob.addListener("onRewardedVideoAdReward", () => { earned = true; }));
+    const dismissed = new Promise((resolve) => {
+      admob.addListener("onRewardedVideoAdDismissed", () => resolve()).then((h) => handles.push(h)).catch(() => resolve());
+      setTimeout(resolve, 180000);
     });
     await admob.prepareRewardVideoAd({ adId: ADMOB_REWARD_UNIT_ID });
-    await admob.showRewardVideoAd();
-    if (await rewarded) { chargeTokens(); return true; }
+    const showResult = admob.showRewardVideoAd().then((r) => { if (r) earned = true; }).catch(() => {});
+    await Promise.race([dismissed, showResult.then(() => new Promise((r) => setTimeout(r, 3000)))]);
+    handles.forEach((h) => h && h.remove && h.remove());
+    if (earned) { chargeTokens(); return true; }
     showToast("広告を最後まで見るとチャージされます");
     return false;
   } catch (e) {
@@ -205,6 +218,9 @@ async function watchAdAndCharge() {
     return false;
   } finally {
     adWatching = false;
+    const adBtn = $("btn-token-ad");
+    if (adBtn) { adBtn.textContent = "広告を見てチャージ"; }
+    renderTokens();
   }
 }
 $("btn-token-ad")?.addEventListener("click", watchAdAndCharge);
