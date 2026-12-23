@@ -8,11 +8,13 @@
     "cap:sync": "npm run sync-web && npx cap sync ios"
   },
   "dependencies": {
+    "@capacitor-community/admob": "^9.1.0",
     "@capacitor/app": "^9.0.0",
     "@capacitor/core": "^9.0.0",
     "@capacitor/ios": "^9.0.0",
     "@capacitor/splash-screen": "^9.0.0",
-    "@capacitor/status-bar": "^9.0.0"
+    "@capacitor/status-bar": "^9.0.0",
+    "@capgo/capacitor-in-app-review": "^9.0.2"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.0.0",
