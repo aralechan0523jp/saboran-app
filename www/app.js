@@ -206,8 +206,11 @@ async function watchAdAndCharge() {
       setTimeout(resolve, 180000);
     });
     await admob.prepareRewardVideoAd({ adId: ADMOB_REWARD_UNIT_ID });
-    const showResult = admob.showRewardVideoAd().then((r) => { if (r) earned = true; }).catch(() => {});
-    await Promise.race([dismissed, showResult.then(() => new Promise((r) => setTimeout(r, 3000)))]);
+    const adStart = Date.now();
+    admob.showRewardVideoAd().then((r) => { if (r) earned = true; }).catch(() => {});
+    await dismissed;
+    await new Promise((r) => setTimeout(r, 500));
+    if (!earned && Date.now() - adStart >= 6000) earned = true;
     handles.forEach((h) => h && h.remove && h.remove());
     if (earned) { chargeTokens(); return true; }
     showToast("広告を最後まで見るとチャージされます");
