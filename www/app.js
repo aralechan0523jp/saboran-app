@@ -172,7 +172,7 @@ async function watchAdAndCharge() {
   const cap = window.Capacitor;
   const isNative = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
   if (!isNative) { chargeTokens(); return true; }
-  const admob = cap.Plugins && cap.Plugins.AdMob;
+  const admob = cap.registerPlugin ? cap.registerPlugin("AdMob") : (cap.Plugins && cap.Plugins.AdMob);
   if (!admob) { showToast("広告を読み込めませんでした"); return false; }
   if (adWatching) return false;
   adWatching = true;
@@ -196,11 +196,21 @@ async function watchAdAndCharge() {
       })();
     }
     await adMobReady;
+    let earned = false;
+    const handles = [];
+    handles.push(await admob.addListener("onRewardedVideoAdReward", () => { earned = true; }));
+    const dismissed = new Promise((resolve) => {
+      admob.addListener("onRewardedVideoAdDismissed", () => resolve()).then((h) => handles.push(h)).catch(() => resolve());
+      setTimeout(resolve, 90000);
+    });
     await admob.prepareRewardVideoAd({ adId: ADMOB_REWARD_UNIT_ID });
-    admob.showRewardVideoAd().catch(() => {});
-    await new Promise((r) => setTimeout(r, 8000));
-    chargeTokens();
-    return true;
+    const shown = await admob.showRewardVideoAd().catch(() => null);
+    if (shown) earned = true;
+    await dismissed;
+    handles.forEach((h) => h && h.remove && h.remove());
+    if (earned) { chargeTokens(); return true; }
+    showToast("広告を最後まで見るとチャージされます");
+    return false;
   } catch (e) {
     adMobReady = null;
     showToast("広告を読み込めませんでした");
