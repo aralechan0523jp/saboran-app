@@ -1417,3 +1417,5 @@ main{padding-top:calc(84px + env(safe-area-inset-top))}
 .token-head{position:relative}.token-plus{position:absolute;right:0;top:-4px;font-weight:800;color:var(--theme);animation:tokenPlus 1.6s ease forwards;pointer-events:none}@keyframes tokenPlus{0%{opacity:0;transform:translateY(6px) scale(.8)}20%{opacity:1;transform:translateY(0) scale(1.15)}100%{opacity:0;transform:translateY(-18px) scale(1)}}
 
 .token-bar.token-glow{animation:tokenGlow 1.8s ease}@keyframes tokenGlow{0%,100%{box-shadow:none}30%{box-shadow:0 0 16px 4px var(--theme)}}
+
+.goal-x{border:none;background:transparent;color:#9ca3af;font-size:18px;line-height:1;padding:4px 8px;flex-shrink:0}
