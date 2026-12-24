@@ -208,8 +208,7 @@ async function watchAdAndCharge() {
     await admob.prepareRewardVideoAd({ adId: ADMOB_REWARD_UNIT_ID });
     const adStart = Date.now();
     admob.showRewardVideoAd().then((r) => { if (r) earned = true; }).catch(() => {});
-    await dismissed;
-    await new Promise((r) => setTimeout(r, 500));
+    await Promise.race([dismissed, new Promise((r) => setTimeout(r, 12000))]);
     if (!earned && Date.now() - adStart >= 6000) earned = true;
     handles.forEach((h) => h && h.remove && h.remove());
     if (earned) { chargeTokens(); return true; }
