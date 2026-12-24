@@ -158,7 +158,7 @@ window.addEventListener("pagehide", () => {
 });
 /* 広告チャージ: アプリ版はAdMobリワードを最後まで見た時だけ+600。
    web版は実際の広告がないので押すと+600（仮）。有料は準備中トースト */
-const ADMOB_REWARD_UNIT_ID = "ca-app-pub-3940256099942544/1712485313";
+const ADMOB_REWARD_UNIT_ID = "ca-app-pub-2730936218969824/4122968326";
 let adMobReady = null;
 var adWatching = false;
 function chargeTokens() {
@@ -204,8 +204,7 @@ async function watchAdAndCharge() {
       setTimeout(resolve, 90000);
     });
     await admob.prepareRewardVideoAd({ adId: ADMOB_REWARD_UNIT_ID });
-    const shown = await admob.showRewardVideoAd().catch(() => null);
-    if (shown) earned = true;
+    admob.showRewardVideoAd().then((r) => { if (r) earned = true; }).catch(() => {});
     await dismissed;
     handles.forEach((h) => h && h.remove && h.remove());
     if (earned) { chargeTokens(); return true; }
@@ -3926,7 +3925,7 @@ async function loadMotibe() {
         <div class="motibe-row"><span>サボり</span><span>${allStat.gap}回</span></div>
       </div>
 `;
-    document.querySelectorAll("[data-goal-off]").forEach((b) => b.addEventListener("click", () => { b.classList.remove("on"); const gs = loadGoals(); gs[b.dataset.goalOff].on = false; localStorage.setItem("mimamoru-goals", JSON.stringify(gs)); showToast("設定でいつでもオンにできます"); setTimeout(loadMotibe, 280); }));
+    document.querySelectorAll("[data-goal-off]").forEach((b) => b.addEventListener("click", () => { b.classList.remove("on"); const gs = loadGoals(); gs[b.dataset.goalOff].on = false; localStorage.setItem("mimamoru-goals", JSON.stringify(gs)); showToast("設定でいつでもオンにできます"); setTimeout(loadMotibe, 500); }));
     document.querySelectorAll(".sabo-period-btn").forEach((b) => b.addEventListener("click", () => { localStorage.setItem("mimamoru-sabo-period", b.dataset.period); loadMotibe(); }));
     const gapScroll = document.querySelector(".gap-scroll");
     if (gapScroll) {
@@ -4008,7 +4007,7 @@ function renderGoalEditor() {
     syncGoalDraft();
     goalDraft[b.dataset.goalDraftToggle].on = !goalDraft[b.dataset.goalDraftToggle].on;
     b.classList.toggle("on", goalDraft[b.dataset.goalDraftToggle].on);
-    setTimeout(renderGoalEditor, 280);
+    setTimeout(renderGoalEditor, 500);
   }));
 }
 function syncGoalDraft() {
@@ -4037,6 +4036,7 @@ $("btn-goal-save").addEventListener("click", () => {
   }
   localStorage.setItem("mimamoru-goals", JSON.stringify(goalDraft));
   goalDraft = null;
+  if (typeof loadMotibe === "function") loadMotibe();
   showToast("保存しました");
   $("goal-edit-card")?.classList.add("hidden");
   setSettingsListHidden(false);
@@ -5376,3 +5376,36 @@ document.addEventListener("visibilitychange", () => {
     review.requestReview();
   }catch(e){}
 })();
+
+// goal-switch-drag: 指でスライドできるトグル
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest(".goal-switch");
+  if (b && e.isTrusted) { e.stopPropagation(); e.preventDefault(); }
+}, true);
+document.addEventListener("pointerdown", (e) => {
+  const b = e.target.closest && e.target.closest(".goal-switch");
+  if (!b) return;
+  const knob = b.querySelector("i");
+  const startX = e.clientX;
+  const wasOn = b.classList.contains("on");
+  let dx = 0;
+  const move = (ev) => {
+    dx = ev.clientX - startX;
+    const base = wasOn ? 20 : 0;
+    const x = Math.max(0, Math.min(20, base + dx));
+    if (knob) { knob.style.transition = "none"; knob.style.transform = `translateX(${x}px) scaleX(1.5)`; knob.style.opacity = ".75"; }
+  };
+  const up = () => {
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", up);
+    if (knob) { knob.style.transition = ""; knob.style.transform = ""; knob.style.opacity = ""; }
+    const wantOn = wasOn ? dx > -10 : dx > 10;
+    if (Math.abs(dx) > 10 && wantOn !== wasOn) {
+      b.dataset.dragged = "1";
+      b.click();
+      setTimeout(() => delete b.dataset.dragged, 50);
+    }
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", up);
+});
