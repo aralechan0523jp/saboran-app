@@ -1294,7 +1294,7 @@ body.dark .onboarding-page p{color:#a8a29e}
 body.dark .onboarding-page p.ob-bold{color:#f5f5f4}
 .onboarding-char{width:min(100%,360px);height:auto;border-radius:34px;box-shadow:none}
 .onboarding-char.small{width:132px;height:132px;object-fit:cover;border-radius:50%;margin-top:8px}
-.ob-name{display:flex;align-items:center;gap:22px;text-align:left;background:#fffaf0;border:1px solid #eee3cd;border-radius:18px;padding:18px 22px;box-sizing:border-box;margin-top:8px}
+.ob-name{display:flex;align-items:center;gap:22px;text-align:left;background:transparent;border:none;border-radius:18px;padding:18px 22px;box-sizing:border-box;margin-top:8px}
 body.dark .ob-name{background:#211f1b;border-color:#3a362f}
 .ob-name span{font-size:13px;color:#a8a29e}
 .ob-name strong{font-size:19px}

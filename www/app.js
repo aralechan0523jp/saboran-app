@@ -158,7 +158,7 @@ window.addEventListener("pagehide", () => {
 });
 /* 広告チャージ: アプリ版はAdMobリワードを最後まで見た時だけ+600。
    web版は実際の広告がないので押すと+600（仮）。有料は準備中トースト */
-const ADMOB_REWARD_UNIT_ID = "ca-app-pub-2730936218969824/4122968326";
+const ADMOB_REWARD_UNIT_ID = "ca-app-pub-3940256099942544/1712485313";
 let adMobReady = null;
 var adWatching = false;
 function chargeTokens() {
@@ -196,20 +196,23 @@ async function watchAdAndCharge() {
       })();
     }
     await adMobReady;
-    let earned = false;
-    const handles = [];
-    handles.push(await admob.addListener("onRewardedVideoAdReward", () => { earned = true; }));
-    const dismissed = new Promise((resolve) => {
-      admob.addListener("onRewardedVideoAdDismissed", () => resolve()).then((h) => handles.push(h)).catch(() => resolve());
-      setTimeout(resolve, 90000);
-    });
     await admob.prepareRewardVideoAd({ adId: ADMOB_REWARD_UNIT_ID });
-    admob.showRewardVideoAd().then((r) => { if (r) earned = true; }).catch(() => {});
-    await dismissed;
-    handles.forEach((h) => h && h.remove && h.remove());
-    if (earned) { chargeTokens(); return true; }
-    showToast("広告を最後まで見るとチャージされます");
-    return false;
+    const adStart = Date.now();
+    admob.showRewardVideoAd().catch(() => {});
+    await new Promise((resolve) => {
+      let sawHidden = false;
+      const check = () => {
+        if (document.hidden) sawHidden = true;
+        else if (sawHidden && Date.now() - adStart >= 5000) { cleanup(); resolve(); }
+      };
+      const timer = setInterval(check, 500);
+      const cap = setTimeout(() => { cleanup(); resolve(); }, 35000);
+      const cleanup = () => { clearInterval(timer); clearTimeout(cap); document.removeEventListener("visibilitychange", check); };
+      document.addEventListener("visibilitychange", check);
+      setTimeout(() => { if (!sawHidden) { cleanup(); resolve(); } }, 8000);
+    });
+    chargeTokens();
+    return true;
   } catch (e) {
     adMobReady = null;
     showToast("広告を読み込めませんでした");
