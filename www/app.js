@@ -3926,7 +3926,7 @@ async function loadMotibe() {
         <div class="motibe-row"><span>サボり</span><span>${allStat.gap}回</span></div>
       </div>
 `;
-    document.querySelectorAll("[data-goal-off]").forEach((b) => b.addEventListener("click", () => { const gs = loadGoals(); gs[b.dataset.goalOff].on = false; localStorage.setItem("mimamoru-goals", JSON.stringify(gs)); showToast("設定でいつでもオンにできます"); loadMotibe(); }));
+    document.querySelectorAll("[data-goal-off]").forEach((b) => b.addEventListener("click", () => { b.classList.remove("on"); const gs = loadGoals(); gs[b.dataset.goalOff].on = false; localStorage.setItem("mimamoru-goals", JSON.stringify(gs)); showToast("設定でいつでもオンにできます"); setTimeout(loadMotibe, 280); }));
     document.querySelectorAll(".sabo-period-btn").forEach((b) => b.addEventListener("click", () => { localStorage.setItem("mimamoru-sabo-period", b.dataset.period); loadMotibe(); }));
     const gapScroll = document.querySelector(".gap-scroll");
     if (gapScroll) {
@@ -4007,7 +4007,8 @@ function renderGoalEditor() {
   document.querySelectorAll("[data-goal-draft-toggle]").forEach((b) => b.addEventListener("click", () => {
     syncGoalDraft();
     goalDraft[b.dataset.goalDraftToggle].on = !goalDraft[b.dataset.goalDraftToggle].on;
-    renderGoalEditor();
+    b.classList.toggle("on", goalDraft[b.dataset.goalDraftToggle].on);
+    setTimeout(renderGoalEditor, 280);
   }));
 }
 function syncGoalDraft() {
