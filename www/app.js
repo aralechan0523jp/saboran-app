@@ -4010,7 +4010,7 @@ function renderGoalEditor() {
     syncGoalDraft();
     goalDraft[b.dataset.goalDraftToggle].on = !goalDraft[b.dataset.goalDraftToggle].on;
     b.classList.toggle("on", goalDraft[b.dataset.goalDraftToggle].on);
-    setTimeout(renderGoalEditor, 500);
+    renderGoalEditor();
   }));
 }
 function syncGoalDraft() {
@@ -5380,35 +5380,3 @@ document.addEventListener("visibilitychange", () => {
   }catch(e){}
 })();
 
-// goal-switch-drag: 指でスライドできるトグル
-document.addEventListener("click", (e) => {
-  const b = e.target.closest && e.target.closest(".goal-switch");
-  if (b && e.isTrusted) { e.stopPropagation(); e.preventDefault(); }
-}, true);
-document.addEventListener("pointerdown", (e) => {
-  const b = e.target.closest && e.target.closest(".goal-switch");
-  if (!b) return;
-  const knob = b.querySelector("i");
-  const startX = e.clientX;
-  const wasOn = b.classList.contains("on");
-  let dx = 0;
-  const move = (ev) => {
-    dx = ev.clientX - startX;
-    const base = wasOn ? 20 : 0;
-    const x = Math.max(0, Math.min(20, base + dx));
-    if (knob) { knob.style.transition = "none"; knob.style.transform = `translateX(${x}px) scaleX(1.5)`; knob.style.opacity = ".75"; }
-  };
-  const up = () => {
-    document.removeEventListener("pointermove", move);
-    document.removeEventListener("pointerup", up);
-    if (knob) { knob.style.transition = ""; knob.style.transform = ""; knob.style.opacity = ""; }
-    const wantOn = wasOn ? dx > -10 : dx > 10;
-    if (Math.abs(dx) > 10 && wantOn !== wasOn) {
-      b.dataset.dragged = "1";
-      b.click();
-      setTimeout(() => delete b.dataset.dragged, 50);
-    }
-  };
-  document.addEventListener("pointermove", move);
-  document.addEventListener("pointerup", up);
-});

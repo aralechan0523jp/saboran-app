@@ -893,6 +893,8 @@ body.dark .motibe-dow { color: #9ca3af; }
 .goal-row.off { color: #6b7280; }
 body.dark .goal-row.off { color: #9ca3af; }
 .goal-head { display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 700; }
+.goal-head>span{white-space:nowrap}
+.goal-x{margin-left:auto}
 .goal-val { font: inherit; background: none; border: none; padding: 0; color: inherit; text-decoration: underline dotted; }
 body.dark .goal-val { background: none; color: inherit; }
 .goal-toggle { border: 1px solid rgba(128,128,128,.4); background: transparent; color: #6b7280; border-radius: 999px; padding: 2px 12px; font-size: 12px; font-weight: 700; }
@@ -1418,4 +1420,4 @@ main{padding-top:calc(84px + env(safe-area-inset-top))}
 
 .token-bar.token-glow{animation:tokenGlow 1.8s ease}@keyframes tokenGlow{0%,100%{box-shadow:none}30%{box-shadow:0 0 16px 4px var(--theme)}}
 
-.goal-x{border:none;background:transparent;color:#9ca3af;font-size:18px;line-height:1;padding:4px 8px;flex-shrink:0}
+.goal-x{width:auto;border:none;background:transparent;color:#9ca3af;font-size:18px;line-height:1;padding:4px 8px;flex-shrink:0}
