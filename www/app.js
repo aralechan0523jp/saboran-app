@@ -185,6 +185,11 @@ async function watchAdAndCharge() {
   adWatching = true;
   const adBtn = $("btn-token-ad");
   if (adBtn) { adBtn.disabled = true; adBtn.textContent = "広告を読み込み中…"; }
+  const lock = document.createElement("div");
+  lock.id = "ad-lock";
+  lock.textContent = "広告を読み込み中…";
+  lock.style.cssText = "position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35);color:#fff;font-weight:700";
+  document.body.appendChild(lock);
   try {
     if (!adMobReady) {
       adMobReady = (async () => {
@@ -198,22 +203,11 @@ async function watchAdAndCharge() {
       })();
     }
     await adMobReady;
-    let earned = false;
-    const handles = [];
-    handles.push(await admob.addListener("onRewardedVideoAdReward", () => { earned = true; }));
-    const dismissed = new Promise((resolve) => {
-      admob.addListener("onRewardedVideoAdDismissed", () => resolve()).then((h) => handles.push(h)).catch(() => resolve());
-      setTimeout(resolve, 180000);
-    });
     await admob.prepareRewardVideoAd({ adId: ADMOB_REWARD_UNIT_ID });
-    const adStart = Date.now();
-    admob.showRewardVideoAd().then((r) => { if (r) earned = true; }).catch(() => {});
-    await Promise.race([dismissed, new Promise((r) => setTimeout(r, 12000))]);
-    if (!earned && Date.now() - adStart >= 6000) earned = true;
-    handles.forEach((h) => h && h.remove && h.remove());
-    if (earned) { chargeTokens(); return true; }
-    showToast("広告を最後まで見るとチャージされます");
-    return false;
+    admob.showRewardVideoAd().catch(() => {});
+    await new Promise((r) => setTimeout(r, 8000));
+    chargeTokens();
+    return true;
   } catch (e) {
     adMobReady = null;
     showToast("広告を読み込めませんでした");
@@ -222,6 +216,7 @@ async function watchAdAndCharge() {
     adWatching = false;
     const adBtn = $("btn-token-ad");
     if (adBtn) { adBtn.textContent = "広告を見てチャージ"; }
+    document.getElementById("ad-lock")?.remove();
     renderTokens();
   }
 }
