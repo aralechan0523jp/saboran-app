@@ -28,6 +28,8 @@
 	<string>ca-app-pub-2730936218969824~9375295009</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>広告の表示のために使用します</string>
 	<key>SKAdNetworkItems</key>
