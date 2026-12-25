@@ -1002,7 +1002,7 @@ async function refresh() {
   }
   if (myProfile) {
     evalSettings = normalizeEval(myProfile.eval_settings);
-    $("btn-eval-edit").classList.toggle("hidden", myProfile.role !== "supervisor");
+    $("btn-eval-edit").classList.toggle("hidden", myProfile.role !== "supervisor"); renderNotifySettings();
     $("btn-preset-edit").classList.toggle("hidden", myProfile.role !== "performer");
     $("btn-goal-edit")?.classList.toggle("hidden", myProfile.role !== "performer");
   }
@@ -1808,6 +1808,7 @@ function renderTimer() {
   if (remaining > 0) { flashDismissed = false; flashDismissedAt = null; }
   if (remaining <= 0 && s.status === "running") { startFlash(); scheduleAutoAdvance("btn-finish"); maybeAutoFinishOverdueTimer(s, remaining); }
   else if (s.status !== "running") stopFlash();
+  if (remaining > 0) syncLiveActivity(s.status === "paused" ? "停止中" : "サボらん中", s.task_name, Date.now() + remaining * 1000, false);
   // 画面を暗くしない仕組み（Wake Lock）が外れていたら取り直す
   // ※ここの else で stopFlash() を呼ぶと、開始したばかりの点滅・音が即止まってしまう
   if (s.status === "running" && (!wakeLock || wakeLock.released)) requestWakeLock();
@@ -2127,6 +2128,30 @@ function showToast(msg) {
   clearTimeout(showToast._timer);
   showToast._timer = setTimeout(() => t.classList.remove("show"), 1800);
 }
+
+/* Live Activity / ホームウィジェット / みまもり通知設定 */
+const NOTIFY_KEY = "mimamoru-notify-settings";
+function loadNotifySettings(){ try{return {start:true,leave:true,break:false,...JSON.parse(localStorage.getItem(NOTIFY_KEY)||"{}")}}catch(e){return {start:true,leave:true,break:false}} }
+function nativeLive(){ try{const c=window.Capacitor; if(!c||!(c.isNativePlatform&&c.isNativePlatform())) return null; return c.registerPlugin?c.registerPlugin("SaboranLive"):(c.Plugins&&c.Plugins.SaboranLive);}catch(e){return null} }
+let liveActivityKey=""; let liveActivityLastSync=0;
+function syncLiveActivity(title,taskName,endsAt,isBreak){
+  const key=[title,taskName,isBreak].join("|"); if(key===liveActivityKey && Date.now()-liveActivityLastSync<30000) return; liveActivityLastSync=Date.now();
+  const p=nativeLive(); if(!p) return;
+  const payload={title,taskName:taskName||"",endsAt,isBreak:!!isBreak};
+  try{ if(key!==liveActivityKey){ liveActivityKey=key; Promise.resolve(p.start(payload)).catch(()=>{}); } else Promise.resolve(p.update(payload)).catch(()=>{}); }catch(e){}
+}
+function endLiveActivity(){ liveActivityKey=""; const p=nativeLive(); if(p) try{Promise.resolve(p.end()).catch(()=>{})}catch(e){} }
+function renderNotifySettings(){
+  const v=loadNotifySettings();
+  document.querySelectorAll(".notify-toggle").forEach(b=>b.classList.toggle("on",!!v[b.dataset.notify]));
+  const box=document.getElementById("notify-settings");
+  if(box) box.classList.toggle("hidden", !(typeof myProfile!=="undefined"&&myProfile&&myProfile.role==="supervisor"));
+}
+document.querySelectorAll(".notify-toggle").forEach(b=>b.addEventListener("click",async()=>{
+  const v=loadNotifySettings(); v[b.dataset.notify]=!v[b.dataset.notify];
+  localStorage.setItem(NOTIFY_KEY,JSON.stringify(v)); renderNotifySettings();
+  if(v[b.dataset.notify]){ const p=nativeLive(); if(p&&p.requestNotifications) try{await p.requestNotifications()}catch(e){} }
+}));
 $("btn-preset-save").addEventListener("click", () => {
   if (presetDraft && presetDraft.some((p) => !p.name.trim())) {
     alert("プリセットの名前が空のものがあります。名前を入れてください。");
@@ -2705,6 +2730,7 @@ $("btn-abandon").addEventListener("click", async () => {
   stopFlash();
   saveCycle(null);
   clearCycleState();
+  endLiveActivity();
   setCurrentSession(null);
   $("timer-idle").classList.remove("hidden");
   $("timer-active").classList.add("hidden");
@@ -2796,6 +2822,7 @@ function renderBreak() {
   $("break-text").textContent = fmtClock(remaining);
   $("break-end").textContent = remaining > 0
     ? `${fmtEndTime(cyc.breakEndsAt)} 終了予定` : "";
+  if (remaining > 0) syncLiveActivity(cyc.breakIsLong ? "長休憩中" : "休憩中", cyc.task, cyc.breakEndsAt, true);
   const progress = cyc.breakTotal > 0 ? Math.min(1, 1 - remaining / cyc.breakTotal) : 1;
   $("ring-prog-break").style.strokeDashoffset = String(CIRCUMFERENCE * (1 - progress));
   if (remaining <= 0) {
@@ -2856,6 +2883,7 @@ $("btn-break-next").addEventListener("click", async () => {
   endBreakView();
   if (!cyc) { $("timer-idle").classList.remove("hidden"); return; }
   if (cyc.breakIsLong) {
+    endLiveActivity();
     saveCycle(null);
     clearCycleState();
     $("timer-idle").classList.remove("hidden");

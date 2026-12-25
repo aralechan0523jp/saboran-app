@@ -1423,3 +1423,5 @@ main{padding-top:calc(84px + env(safe-area-inset-top))}
 .goal-x{width:auto;border:none;background:transparent;color:#9ca3af;font-size:18px;line-height:1;padding:4px 8px;flex-shrink:0}
 
 .ob-image-page{padding:0}.ob-full-image{width:100%;height:100%;object-fit:contain}
+
+.notify-row{display:flex;justify-content:space-between;align-items:center;width:100%}
