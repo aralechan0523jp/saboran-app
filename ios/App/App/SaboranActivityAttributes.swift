@@ -7,6 +7,8 @@ struct SaboranActivityAttributes: ActivityAttributes {
         var taskName: String
         var endsAt: Date
         var isBreak: Bool
+        var isPaused: Bool
+        var remainingSec: Int
     }
     var appName: String
 }
