@@ -3,18 +3,58 @@ import Capacitor
 import ActivityKit
 import UserNotifications
 import WidgetKit
+import AVFoundation
 
 @objc(SaboranLivePlugin)
-public class SaboranLivePlugin: CAPPlugin, CAPBridgedPlugin {
+public class SaboranLivePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
     public let identifier = "SaboranLivePlugin"
     public let jsName = "SaboranLive"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "update", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "requestNotifications", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "requestNotifications", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "playSound", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopSound", returnType: CAPPluginReturnPromise)
     ]
     private let groupId = "group.jp.odimai.saboran"
+    private var soundPlayer: AVAudioPlayer?
+    // 終了音のネイティブ再生。WebViewの <audio> 再生だとロック画面に
+    // 「再生中メディア」として出てしまうため、こちらで鳴らす。
+    // mixWithOthers のセッションは Now Playing の対象にならない。
+    @objc func playSound(_ call: CAPPluginCall) {
+        guard let b64 = call.getString("data"), let data = Data(base64Encoded: b64) else {
+            call.resolve(["played": false]); return
+        }
+        DispatchQueue.main.async {
+            do {
+                let session = AVAudioSession.sharedInstance()
+                try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                try session.setActive(true)
+                let player = try AVAudioPlayer(data: data)
+                player.delegate = self
+                player.numberOfLoops = (call.getBool("loop") ?? false) ? -1 : 0
+                player.prepareToPlay()
+                self.soundPlayer?.stop()
+                self.soundPlayer = player
+                call.resolve(["played": player.play()])
+            } catch {
+                call.resolve(["played": false, "error": "\(error)"])
+            }
+        }
+    }
+    @objc func stopSound(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.soundPlayer?.stop()
+            self.soundPlayer = nil
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            call.resolve()
+        }
+    }
+    public func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        if player === soundPlayer { soundPlayer = nil }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
     private func save(_ call: CAPPluginCall) {
         let d = UserDefaults(suiteName: groupId)
         d?.set(call.getString("title") ?? "", forKey: "title")
