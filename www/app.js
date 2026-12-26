@@ -1808,7 +1808,7 @@ function renderTimer() {
   if (remaining > 0) { flashDismissed = false; flashDismissedAt = null; }
   if (remaining <= 0 && s.status === "running") { startFlash(); scheduleAutoAdvance("btn-finish"); maybeAutoFinishOverdueTimer(s, remaining); }
   else if (s.status !== "running") stopFlash();
-  if (remaining > 0) syncLiveActivity(s.status === "paused" ? "停止中" : "サボらん中", s.task_name, Date.now() + remaining * 1000, false);
+  if (remaining > 0) syncLiveActivity(s.status === "paused" ? "停止中" : "サボらん中", s.task_name, Date.now() + remaining * 1000, false, s.status === "paused", remaining);
   // 画面を暗くしない仕組み（Wake Lock）が外れていたら取り直す
   // ※ここの else で stopFlash() を呼ぶと、開始したばかりの点滅・音が即止まってしまう
   if (s.status === "running" && (!wakeLock || wakeLock.released)) requestWakeLock();
@@ -2134,11 +2134,11 @@ const NOTIFY_KEY = "mimamoru-notify-settings";
 function loadNotifySettings(){ try{return {start:true,leave:true,break:false,...JSON.parse(localStorage.getItem(NOTIFY_KEY)||"{}")}}catch(e){return {start:true,leave:true,break:false}} }
 function nativeLive(){ try{const c=window.Capacitor; if(!c||!(c.isNativePlatform&&c.isNativePlatform())) return null; return c.registerPlugin?c.registerPlugin("SaboranLive"):(c.Plugins&&c.Plugins.SaboranLive);}catch(e){return null} }
 let liveActivityKey=""; let liveActivityLastSync=0;
-function syncLiveActivity(title,taskName,endsAt,isBreak){
-  const key=[title,taskName,isBreak].join("|"); if(key===liveActivityKey && Date.now()-liveActivityLastSync<30000) return; liveActivityLastSync=Date.now();
+function syncLiveActivity(title,taskName,endsAt,isBreak,isPaused,remainingSec){
+  const key=[title,taskName,isBreak,!!isPaused].join("|"); if(key===liveActivityKey && Date.now()-liveActivityLastSync<30000) return; liveActivityLastSync=Date.now();
   const p=nativeLive(); if(!p) return;
-  const payload={title,taskName:taskName||"",endsAt,isBreak:!!isBreak};
-  try{ if(key!==liveActivityKey){ liveActivityKey=key; Promise.resolve(p.start(payload)).catch(()=>{}); } else Promise.resolve(p.update(payload)).catch(()=>{}); }catch(e){}
+  const payload={title,taskName:taskName||"",endsAt,isBreak:!!isBreak,isPaused:!!isPaused,remainingSec:Math.max(0,Math.round(remainingSec||0))};
+  try{ if(key!==liveActivityKey){ liveActivityKey=key; Promise.resolve(p.start(payload)).then(r=>{ if(r&&r.started===false){ liveActivityKey=""; console.warn("LiveActivity start failed",r.error||""); } }).catch(e=>{ liveActivityKey=""; console.warn("LiveActivity start error",e); }); } else Promise.resolve(p.update(payload)).catch(()=>{}); }catch(e){ liveActivityKey=""; }
 }
 function endLiveActivity(){ liveActivityKey=""; const p=nativeLive(); if(p) try{Promise.resolve(p.end()).catch(()=>{})}catch(e){} }
 function renderNotifySettings(){
@@ -2957,6 +2957,7 @@ $("btn-break-end").addEventListener("click", async () => {
   if (autoAdvanceTimer) { clearTimeout(autoAdvanceTimer); autoAdvanceTimer = null; }
   if (!window.confirm("サイクルをやめますか？（完了したセットの実績はそのまま残ります）")) return;
   markBreakEnded();
+  endLiveActivity();
   endBreakView();
   await releaseWakeLock();
   saveCycle(null);
