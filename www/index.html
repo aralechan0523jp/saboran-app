@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <meta name="theme-color" content="#fef8ec">
 <meta name="apple-mobile-web-app-title" content="サボらん">
-<link rel="stylesheet" href="style.css?v=20261226d">
+<link rel="stylesheet" href="style.css?v=20261226h">
 </head>
 <body>
 <div id="loading"><img src="icons/icon-192.png" alt=""><div class="loading-spin"></div><p>読み込み中…</p></div>
@@ -514,11 +514,7 @@
       <button type="button" id="btn-week-start" class="set-row"><span>週の始まり</span><span class="set-note" id="week-start-note">日曜 ›</span></button>
       <button type="button" id="btn-goal-edit" class="set-row"><span>目標設定</span><span class="set-note">今日・今週・今月 ›</span></button>
       <button type="button" id="btn-preset-edit" class="set-row"><span>プリセット編集</span><span class="set-note">🍓🍅🍎 ›</span></button>
-      <div id="notify-settings" class="hidden">
-        <div class="set-row notify-row"><span>開始のお知らせ</span><button type="button" class="goal-switch notify-toggle" data-notify="start" aria-label="開始のお知らせ"><i></i></button></div>
-        <div class="set-row notify-row"><span>離脱のお知らせ</span><button type="button" class="goal-switch notify-toggle" data-notify="leave" aria-label="離脱のお知らせ"><i></i></button></div>
-        <div class="set-row notify-row"><span>休憩のお知らせ</span><button type="button" class="goal-switch notify-toggle" data-notify="break" aria-label="休憩のお知らせ"><i></i></button></div>
-      </div>
+      <button type="button" id="btn-notify-edit" class="set-row hidden"><span>通知設定</span><span class="set-note" id="notify-note">開始・離脱 ›</span></button>
       <button type="button" id="btn-eval-edit" class="set-row hidden"><span>評価設定</span><span class="set-note">ランク ›</span></button>
       <button type="button" id="btn-link-email" class="set-row hidden"><span>引き継ぎ用メールを設定</span></button>
       <button type="button" id="btn-switch-account" class="set-row hidden"><span>既存アカウントに切り替える</span></button>
@@ -541,6 +537,12 @@
       <div class="sub-head"><button type="button" id="btn-goal-back" class="back-btn" aria-label="設定に戻る">‹</button><h2>目標設定</h2></div>
       <div id="goal-editor"></div>
       <button type="button" id="btn-goal-save" class="save-btn">保存する</button>
+    </div>
+    <div class="card hidden" id="notify-edit-card">
+      <div class="sub-head"><button type="button" id="btn-notify-back" class="back-btn" aria-label="設定に戻る">‹</button><h2>通知設定</h2></div>
+      <div class="notify-row"><span>開始のお知らせ</span><button type="button" class="goal-switch notify-toggle" data-notify="start" aria-label="開始のお知らせ" aria-pressed="true"><i></i></button></div>
+      <div class="notify-row"><span>離脱のお知らせ</span><button type="button" class="goal-switch notify-toggle" data-notify="leave" aria-label="離脱のお知らせ" aria-pressed="true"><i></i></button></div>
+      <div class="notify-row"><span>休憩のお知らせ</span><button type="button" class="goal-switch notify-toggle" data-notify="break" aria-label="休憩のお知らせ" aria-pressed="false"><i></i></button></div>
     </div>
     <div class="card hidden" id="eval-edit-card">
       <div class="sub-head"><button type="button" id="btn-eval-back" class="back-btn" aria-label="設定に戻る">‹</button><h2>評価設定</h2></div>
@@ -648,6 +650,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <!-- config.js が無い場合は読み込みエラーになるだけ（画面は真っ白にしない） -->
 <script src="config.js?v=20261207a"></script>
-<script src="app.js?v=20261225a"></script>
+<script src="app.js?v=20261226h"></script>
 </body>
 </html>

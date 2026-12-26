@@ -46,7 +46,7 @@ function setSettingsListHidden(hidden) {
     c.classList.toggle("hidden", hidden));
 }
 /* バージョン表示: アプデのたびにここを増やす */
-const APP_VERSION = "1.00.78";
+const APP_VERSION = "1.00.81";
 (function renderSettingsVersion() {
   const el = $("settings-version");
   if (el) el.textContent = `バージョン ${APP_VERSION}`;
@@ -347,12 +347,16 @@ $("btn-privacy-back").addEventListener("click", () => {
   setSettingsListHidden(false);
 });
 
-/* ---------- 初回案内（5ページ） ----------
+/* ---------- 初回案内（4ページ） ----------
    初回起動時だけ自動表示（mimamoru-onboarding-seen）。
    招待リンクで来た人は邪魔しない（自動表示しない・既読にもしない）。
    設定ドロワーの ? からいつでも開き直せる。 */
 const ONBOARDING_SEEN_KEY = "mimamoru-onboarding-seen";
 let onboardingIndex = 0;
+let onboardingLastWidth = 0;
+let onboardingProgrammaticUntil = 0;
+let onboardingSettleTimer = null;
+let onboardingTouching = false;
 function onboardingPageCount() {
   return document.querySelectorAll("#onboarding-track .onboarding-page").length;
 }
@@ -366,16 +370,25 @@ function syncOnboarding() {
   const pn = $("onboarding-page-num"); if (pn) pn.textContent = String(onboardingIndex + 1).padStart(2, "0");
   $("btn-onboarding-skip").classList.toggle("invisible", last);
 }
-function goOnboardingPage(i, smooth) {
+function alignOnboarding(smooth) {
   const track = $("onboarding-track");
-  onboardingIndex = Math.max(0, Math.min(onboardingPageCount() - 1, i));
-  track.scrollTo({ left: onboardingIndex * track.clientWidth, behavior: smooth ? "smooth" : "auto" });
+  const width = track.clientWidth;
+  if (!width || $("onboarding").classList.contains("hidden")) return;
+  onboardingLastWidth = width;
+  // ボタン・ドット・回転補正で動かす間は、途中の位置でページ番号を書き換えない
+  onboardingProgrammaticUntil = Date.now() + (smooth ? 650 : 300);
+  track.scrollTo({ left: onboardingIndex * width, behavior: smooth ? "smooth" : "auto" });
   syncOnboarding();
+}
+function goOnboardingPage(i, smooth) {
+  onboardingIndex = Math.max(0, Math.min(onboardingPageCount() - 1, i));
+  alignOnboarding(smooth);
 }
 function openOnboarding() {
   $("onboarding").classList.remove("hidden");
   document.body.classList.add("onboarding-open");
   goOnboardingPage(0, false);
+  requestAnimationFrame(() => alignOnboarding(false));
 }
 function closeOnboarding() {
   $("onboarding").classList.add("hidden");
@@ -397,10 +410,45 @@ function closeOnboarding() {
 })();
 $("onboarding-track").addEventListener("scroll", () => {
   const track = $("onboarding-track");
-  if (!track.clientWidth) return;
-  const i = Math.round(track.scrollLeft / track.clientWidth);
+  if (!track.clientWidth || Date.now() < onboardingProgrammaticUntil) return;
+  const i = Math.max(0, Math.min(onboardingPageCount() - 1, Math.round(track.scrollLeft / track.clientWidth)));
   if (i !== onboardingIndex) { onboardingIndex = i; syncOnboarding(); }
+  // スワイプが止まったらページ境界へ正確に吸着させ、画像の端が欠けたまま残らないようにする
+  clearTimeout(onboardingSettleTimer);
+  onboardingSettleTimer = setTimeout(() => {
+    if (onboardingTouching || $("onboarding").classList.contains("hidden")) return;
+    const width = track.clientWidth;
+    if (!width) return;
+    onboardingIndex = Math.max(0, Math.min(onboardingPageCount() - 1, Math.round(track.scrollLeft / width)));
+    if (Math.abs(track.scrollLeft - onboardingIndex * width) > 1) alignOnboarding(false);
+    else syncOnboarding();
+  }, 140);
 }, { passive: true });
+["touchstart", "pointerdown"].forEach((type) => {
+  $("onboarding-track").addEventListener(type, () => {
+    onboardingTouching = true;
+    onboardingProgrammaticUntil = 0;
+    clearTimeout(onboardingSettleTimer);
+  }, { passive: true });
+});
+["touchend", "touchcancel", "pointerup", "pointercancel"].forEach((type) => {
+  $("onboarding-track").addEventListener(type, () => { onboardingTouching = false; }, { passive: true });
+});
+/* 回転すると古い向きの scrollLeft(px) が残り、新しい幅で割ると別ページ扱いになって
+   ページ番号・ドットと画像がずれる。幅が変わったら今のページへ数回合わせ直す
+   （iOSは回転直後のレイアウト確定が遅れるため）。 */
+function realignOnboardingAfterResize() {
+  if ($("onboarding").classList.contains("hidden")) return;
+  const width = $("onboarding-track").clientWidth;
+  if (!width || width === onboardingLastWidth) return;
+  onboardingLastWidth = width;
+  [0, 60, 180, 360].forEach((ms) => {
+    setTimeout(() => requestAnimationFrame(() => alignOnboarding(false)), ms);
+  });
+}
+window.addEventListener("resize", realignOnboardingAfterResize);
+window.addEventListener("orientationchange", realignOnboardingAfterResize);
+if (window.visualViewport) window.visualViewport.addEventListener("resize", realignOnboardingAfterResize);
 $("btn-onboarding-next").addEventListener("click", () => {
   if (onboardingIndex >= onboardingPageCount() - 1) closeOnboarding();
   else goOnboardingPage(onboardingIndex + 1, true);
@@ -2185,7 +2233,16 @@ function showToast(msg) {
 
 /* Live Activity / ホームウィジェット / みまもり通知設定 */
 const NOTIFY_KEY = "mimamoru-notify-settings";
-function loadNotifySettings(){ try{return {start:true,leave:true,break:false,...JSON.parse(localStorage.getItem(NOTIFY_KEY)||"{}")}}catch(e){return {start:true,leave:true,break:false}} }
+const NOTIFY_DEFAULT={start:true,leave:true,break:false};
+function loadNotifySettings(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(NOTIFY_KEY)||"{}");
+    /* 初期値は開始・離脱ON／休憩OFF。保存済みの選択は上書きしない */
+    return {start:typeof saved.start==="boolean"?saved.start:NOTIFY_DEFAULT.start,
+      leave:typeof saved.leave==="boolean"?saved.leave:NOTIFY_DEFAULT.leave,
+      break:typeof saved.break==="boolean"?saved.break:NOTIFY_DEFAULT.break};
+  }catch(e){return {...NOTIFY_DEFAULT}}
+}
 function nativeLive(){ try{const c=window.Capacitor; if(!c||!(c.isNativePlatform&&c.isNativePlatform())) return null; return c.registerPlugin?c.registerPlugin("SaboranLive"):(c.Plugins&&c.Plugins.SaboranLive);}catch(e){return null} }
 let liveActivityKey=""; let liveActivityLastSync=0;
 function syncLiveActivity(title,taskName,endsAt,isBreak,isPaused,remainingSec){
@@ -2197,10 +2254,37 @@ function syncLiveActivity(title,taskName,endsAt,isBreak,isPaused,remainingSec){
 function endLiveActivity(){ liveActivityKey=""; const p=nativeLive(); if(p) try{Promise.resolve(p.end()).catch(()=>{})}catch(e){} }
 function renderNotifySettings(){
   const v=loadNotifySettings();
-  document.querySelectorAll(".notify-toggle").forEach(b=>b.classList.toggle("on",!!v[b.dataset.notify]));
-  const box=document.getElementById("notify-settings");
-  if(box) box.classList.toggle("hidden", !(typeof myProfile!=="undefined"&&myProfile&&myProfile.role==="supervisor"));
+  document.querySelectorAll(".notify-toggle").forEach(b=>{
+    const on=!!v[b.dataset.notify];
+    b.classList.toggle("on",on);
+    b.setAttribute("aria-pressed",String(on));
+  });
+  const isSupervisor=typeof myProfile!=="undefined"&&myProfile&&myProfile.role==="supervisor";
+  const btn=document.getElementById("btn-notify-edit");
+  if(btn) btn.classList.toggle("hidden",!isSupervisor);
+  const note=document.getElementById("notify-note");
+  if(note){
+    const labels=[["start","開始"],["leave","離脱"],["break","休憩"]].filter(([k])=>v[k]).map(([,label])=>label);
+    note.textContent=`${labels.length?labels.join("・"):"すべてオフ"} ›`;
+  }
+  const card=document.getElementById("notify-edit-card");
+  if(card&&!isSupervisor&&!card.classList.contains("hidden")){
+    card.classList.add("hidden");
+    setSettingsListHidden(false);
+  }
 }
+document.getElementById("btn-notify-edit")?.addEventListener("click",()=>{
+  renderNotifySettings();
+  document.getElementById("notify-edit-card")?.classList.remove("hidden");
+  setSettingsListHidden(true);
+  window.scrollTo({top:0});
+});
+document.getElementById("btn-notify-back")?.addEventListener("click",()=>{
+  document.getElementById("notify-edit-card")?.classList.add("hidden");
+  setSettingsListHidden(false);
+  renderNotifySettings();
+  window.scrollTo({top:0});
+});
 document.querySelectorAll(".notify-toggle").forEach(b=>b.addEventListener("click",async()=>{
   const v=loadNotifySettings(); v[b.dataset.notify]=!v[b.dataset.notify];
   localStorage.setItem(NOTIFY_KEY,JSON.stringify(v)); renderNotifySettings();
