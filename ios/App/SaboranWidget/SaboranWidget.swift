@@ -139,11 +139,9 @@ struct SaboranLiveWidget: Widget {
                     if context.state.isPaused { Text(formatRemaining(context.state.remainingSec)).font(.title3.bold()).monospacedDigit() }
                     else { Text(timerInterval: Date()...max(Date(), context.state.endsAt), countsDown: true).font(.title3.bold()).monospacedDigit() }
                 }
-                if !context.state.taskName.isEmpty {
                     DynamicIslandExpandedRegion(.bottom) {
                         Text(context.state.taskName).font(.caption).lineLimit(1).foregroundStyle(.secondary)
                     }
-                }
             } compactLeading: {
                 SaboranCharacter(size: 24)
             } compactTrailing: {
