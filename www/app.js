@@ -46,7 +46,7 @@ function setSettingsListHidden(hidden) {
     c.classList.toggle("hidden", hidden));
 }
 /* バージョン表示: アプデのたびにここを増やす */
-const APP_VERSION = "1.00.81";
+const APP_VERSION = "1.00.82";
 (function renderSettingsVersion() {
   const el = $("settings-version");
   if (el) el.textContent = `バージョン ${APP_VERSION}`;
@@ -1050,7 +1050,7 @@ async function refresh() {
   }
   if (myProfile) {
     evalSettings = normalizeEval(myProfile.eval_settings);
-    $("btn-eval-edit").classList.toggle("hidden", myProfile.role !== "supervisor"); renderNotifySettings();
+    $("btn-eval-edit").classList.toggle("hidden", myProfile.role !== "supervisor"); renderNotifySettings(); syncPushRegistration();
     $("btn-preset-edit").classList.toggle("hidden", myProfile.role !== "performer");
     $("btn-goal-edit")?.classList.toggle("hidden", myProfile.role !== "performer");
   }
@@ -2285,10 +2285,36 @@ document.getElementById("btn-notify-back")?.addEventListener("click",()=>{
   renderNotifySettings();
   window.scrollTo({top:0});
 });
+/* みまもりプッシュ通知: 端末トークン登録と通知設定のサーバー同期。
+   送信は Supabase Edge Function (send-push) が events への insert を
+   Database Webhook で受けて APNs へ送る。web版・サボらんでは何もしない */
+let pushToken=null, pushListenerReady=false;
+async function syncPushRegistration(){
+  const p=nativeLive(); if(!p||!sb||!currentUser||!myProfile) return;
+  const v=loadNotifySettings();
+  if(myProfile.role!=="supervisor"||!(v.start||v.leave||v.break)){
+    if(pushToken) sb.rpc("unregister_push_token",{p_token:pushToken}).then(()=>{},()=>{});
+    return;
+  }
+  if(!pushListenerReady&&p.addListener){
+    pushListenerReady=true;
+    p.addListener("pushToken",async(e)=>{
+      if(!e||!e.token) return;
+      pushToken=e.token;
+      const s=loadNotifySettings();
+      try{ await sb.rpc("register_push_token",{p_token:pushToken,p_start:s.start,p_leave:s.leave,p_break:s.break}); }catch(err){}
+    });
+  }
+  if(pushToken){
+    try{ await sb.rpc("register_push_token",{p_token:pushToken,p_start:v.start,p_leave:v.leave,p_break:v.break}); }catch(err){}
+    return;
+  }
+  if(p.registerPush) try{ await p.registerPush(); }catch(err){}
+}
 document.querySelectorAll(".notify-toggle").forEach(b=>b.addEventListener("click",async()=>{
   const v=loadNotifySettings(); v[b.dataset.notify]=!v[b.dataset.notify];
   localStorage.setItem(NOTIFY_KEY,JSON.stringify(v)); renderNotifySettings();
-  if(v[b.dataset.notify]){ const p=nativeLive(); if(p&&p.requestNotifications) try{await p.requestNotifications()}catch(e){} }
+  syncPushRegistration();
 }));
 $("btn-preset-save").addEventListener("click", () => {
   if (presetDraft && presetDraft.some((p) => !p.name.trim())) {
