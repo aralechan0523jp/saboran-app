@@ -2,9 +2,14 @@ import WidgetKit
 import SwiftUI
 import ActivityKit
 
-struct Entry: TimelineEntry { let date: Date; let title: String; let taskName: String; let endsAt: Date?; let isBreak: Bool }
+struct Entry: TimelineEntry { let date: Date; let title: String; let taskName: String; let endsAt: Date?; let isBreak: Bool; let isPaused: Bool; let remainingSec: Int }
+func formatRemaining(_ sec: Int) -> String {
+    let s = max(0, sec)
+    if s >= 3600 { return String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60) }
+    return String(format: "%02d:%02d", s / 60, s % 60)
+}
 struct Provider: TimelineProvider {
-    func placeholder(in context: Context) -> Entry { .init(date: Date(), title: "サボらん", taskName: "", endsAt: nil, isBreak: false) }
+    func placeholder(in context: Context) -> Entry { .init(date: Date(), title: "サボらん", taskName: "", endsAt: nil, isBreak: false, isPaused: false, remainingSec: 0) }
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) { completion(load()) }
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
         completion(Timeline(entries: [load()], policy: .after(Date().addingTimeInterval(60))))
@@ -15,7 +20,19 @@ struct Provider: TimelineProvider {
         return .init(date: Date(), title: d?.string(forKey: "title") ?? "サボらん",
                      taskName: d?.string(forKey: "taskName") ?? "",
                      endsAt: ms > 0 ? Date(timeIntervalSince1970: ms / 1000) : nil,
-                     isBreak: d?.bool(forKey: "isBreak") ?? false)
+                     isBreak: d?.bool(forKey: "isBreak") ?? false,
+                     isPaused: d?.bool(forKey: "isPaused") ?? false,
+                     remainingSec: d?.integer(forKey: "remainingSec") ?? 0)
+    }
+}
+private struct WidgetBackground: ViewModifier {
+    let color: Color
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            content.containerBackground(color, for: .widget)
+        } else {
+            content.padding().background(color)
+        }
     }
 }
 struct SaboranWidgetView: View {
@@ -23,13 +40,17 @@ struct SaboranWidgetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("🌵 \(entry.title)").font(.headline)
-            if let endsAt = entry.endsAt, endsAt > Date() {
+            if entry.isPaused {
+                Text(formatRemaining(entry.remainingSec))
+                    .font(.system(size: 32, weight: .bold, design: .rounded)).monospacedDigit()
+                if !entry.taskName.isEmpty { Text(entry.taskName).font(.caption).lineLimit(1) }
+            } else if let endsAt = entry.endsAt, endsAt > Date() {
                 Text(timerInterval: Date()...endsAt, countsDown: true)
                     .font(.system(size: 32, weight: .bold, design: .rounded)).monospacedDigit()
                 if !entry.taskName.isEmpty { Text(entry.taskName).font(.caption).lineLimit(1) }
             } else { Text("タイマー待機中").foregroundStyle(.secondary) }
         }.frame(maxWidth: .infinity, alignment: .leading)
-        .containerBackground(entry.isBreak ? Color.blue.opacity(0.12) : Color.pink.opacity(0.12), for: .widget)
+        .modifier(WidgetBackground(color: entry.isBreak ? Color.blue.opacity(0.12) : Color.pink.opacity(0.12)))
     }
 }
 struct SaboranHomeWidget: Widget {
@@ -51,17 +72,24 @@ struct SaboranLiveWidget: Widget {
                     if !context.state.taskName.isEmpty { Text(context.state.taskName).font(.caption).lineLimit(1) }
                 }
                 Spacer()
-                Text(timerInterval: Date()...max(Date(), context.state.endsAt), countsDown: true)
-                    .font(.system(size: 28, weight: .bold, design: .rounded)).monospacedDigit()
+                if context.state.isPaused {
+                    Text(formatRemaining(context.state.remainingSec))
+                        .font(.system(size: 28, weight: .bold, design: .rounded)).monospacedDigit()
+                } else {
+                    Text(timerInterval: Date()...max(Date(), context.state.endsAt), countsDown: true)
+                        .font(.system(size: 28, weight: .bold, design: .rounded)).monospacedDigit()
+                }
             }.padding().activityBackgroundTint(context.state.isBreak ? .blue.opacity(0.15) : .pink.opacity(0.15))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) { Text("🌵 \(context.state.title)") }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(timerInterval: Date()...max(Date(), context.state.endsAt), countsDown: true).monospacedDigit()
+                    if context.state.isPaused { Text(formatRemaining(context.state.remainingSec)).monospacedDigit() }
+                    else { Text(timerInterval: Date()...max(Date(), context.state.endsAt), countsDown: true).monospacedDigit() }
                 }
             } compactLeading: { Text("🌵") } compactTrailing: {
-                Text(timerInterval: Date()...max(Date(), context.state.endsAt), countsDown: true).monospacedDigit()
+                if context.state.isPaused { Text(formatRemaining(context.state.remainingSec)).monospacedDigit() }
+                else { Text(timerInterval: Date()...max(Date(), context.state.endsAt), countsDown: true).monospacedDigit() }
             } minimal: { Text("🌵") }
         }
     }
