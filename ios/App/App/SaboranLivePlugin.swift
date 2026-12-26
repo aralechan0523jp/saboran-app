@@ -21,19 +21,26 @@ public class SaboranLivePlugin: CAPPlugin, CAPBridgedPlugin {
         d?.set(call.getString("taskName") ?? "", forKey: "taskName")
         d?.set(call.getDouble("endsAt") ?? 0, forKey: "endsAt")
         d?.set(call.getBool("isBreak") ?? false, forKey: "isBreak")
+        d?.set(call.getBool("isPaused") ?? false, forKey: "isPaused")
+        d?.set(call.getInt("remainingSec") ?? 0, forKey: "remainingSec")
         WidgetCenter.shared.reloadAllTimelines()
     }
     private func state(_ call: CAPPluginCall) -> SaboranActivityAttributes.ContentState {
         .init(title: call.getString("title") ?? "サボらん中",
               taskName: call.getString("taskName") ?? "",
               endsAt: Date(timeIntervalSince1970: (call.getDouble("endsAt") ?? 0) / 1000),
-              isBreak: call.getBool("isBreak") ?? false)
+              isBreak: call.getBool("isBreak") ?? false,
+              isPaused: call.getBool("isPaused") ?? false,
+              remainingSec: call.getInt("remainingSec") ?? 0)
     }
     @objc func start(_ call: CAPPluginCall) {
         save(call)
         guard #available(iOS 16.2, *) else { call.resolve(["started": false]); return }
         Task { @MainActor in
             do {
+                guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+                    call.resolve(["started": false, "error": "Live Activities are disabled"]); return
+                }
                 for a in Activity<SaboranActivityAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
                 _ = try Activity.request(attributes: SaboranActivityAttributes(appName: "サボらん"),
                     content: .init(state: state(call), staleDate: state(call).endsAt), pushType: nil)
@@ -54,7 +61,7 @@ public class SaboranLivePlugin: CAPPlugin, CAPBridgedPlugin {
     }
     @objc func end(_ call: CAPPluginCall) {
         let d = UserDefaults(suiteName: groupId)
-        d?.removeObject(forKey: "endsAt"); d?.removeObject(forKey: "title")
+        d?.removeObject(forKey: "endsAt"); d?.removeObject(forKey: "title"); d?.removeObject(forKey: "isPaused"); d?.removeObject(forKey: "remainingSec")
         WidgetCenter.shared.reloadAllTimelines()
         guard #available(iOS 16.2, *) else { call.resolve(); return }
         Task { @MainActor in
