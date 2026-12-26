@@ -15,6 +15,7 @@ public class SaboranLivePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelega
         CAPPluginMethod(name: "update", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestNotifications", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getPermissionStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "registerPush", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "playSound", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopSound", returnType: CAPPluginReturnPromise),
@@ -126,6 +127,26 @@ public class SaboranLivePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelega
                 DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() }
             }
             call.resolve(["granted": granted, "error": error?.localizedDescription ?? ""])
+        }
+    }
+    // 最初の画面で許可を聞くかどうかの判定用。
+    // Live Activity は許可ダイアログを出す仕組みがなく初期ONのため、状態だけ返す。
+    @objc func getPermissionStatus(_ call: CAPPluginCall) {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let status: String
+            switch settings.authorizationStatus {
+            case .notDetermined: status = "notDetermined"
+            case .denied: status = "denied"
+            case .authorized: status = "authorized"
+            case .provisional: status = "provisional"
+            case .ephemeral: status = "ephemeral"
+            @unknown default: status = "unknown"
+            }
+            var liveEnabled = true
+            if #available(iOS 16.2, *) {
+                liveEnabled = ActivityAuthorizationInfo().areActivitiesEnabled
+            }
+            call.resolve(["notifications": status, "liveActivitiesEnabled": liveEnabled])
         }
     }
     @objc func requestNotifications(_ call: CAPPluginCall) {
