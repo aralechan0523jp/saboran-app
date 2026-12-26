@@ -46,7 +46,7 @@ function setSettingsListHidden(hidden) {
     c.classList.toggle("hidden", hidden));
 }
 /* バージョン表示: アプデのたびにここを増やす */
-const APP_VERSION = "1.00.82";
+const APP_VERSION = "1.00.87";
 (function renderSettingsVersion() {
   const el = $("settings-version");
   if (el) el.textContent = `バージョン ${APP_VERSION}`;
@@ -2233,14 +2233,16 @@ function showToast(msg) {
 
 /* Live Activity / ホームウィジェット / みまもり通知設定 */
 const NOTIFY_KEY = "mimamoru-notify-settings";
-const NOTIFY_DEFAULT={start:true,leave:true,break:false};
+const NOTIFY_DEFAULT={start:true,leave:true,break:false,reserveBeforeMinutes:1,reserveStart:true};
 function loadNotifySettings(){
   try{
     const saved=JSON.parse(localStorage.getItem(NOTIFY_KEY)||"{}");
     /* 初期値は開始・離脱ON／休憩OFF。保存済みの選択は上書きしない */
     return {start:typeof saved.start==="boolean"?saved.start:NOTIFY_DEFAULT.start,
       leave:typeof saved.leave==="boolean"?saved.leave:NOTIFY_DEFAULT.leave,
-      break:typeof saved.break==="boolean"?saved.break:NOTIFY_DEFAULT.break};
+      break:typeof saved.break==="boolean"?saved.break:NOTIFY_DEFAULT.break,
+      reserveBeforeMinutes:[0,1,3,5,10].includes(saved.reserveBeforeMinutes)?saved.reserveBeforeMinutes:(saved.reserveBefore===false?0:NOTIFY_DEFAULT.reserveBeforeMinutes),
+      reserveStart:typeof saved.reserveStart==="boolean"?saved.reserveStart:NOTIFY_DEFAULT.reserveStart};
   }catch(e){return {...NOTIFY_DEFAULT}}
 }
 function nativeLive(){ try{const c=window.Capacitor; if(!c||!(c.isNativePlatform&&c.isNativePlatform())) return null; return c.registerPlugin?c.registerPlugin("SaboranLive"):(c.Plugins&&c.Plugins.SaboranLive);}catch(e){return null} }
@@ -2259,16 +2261,24 @@ function renderNotifySettings(){
     b.classList.toggle("on",on);
     b.setAttribute("aria-pressed",String(on));
   });
+  document.querySelectorAll(".notify-minute").forEach(b=>{
+    const on=Number(b.dataset.minutes)===v.reserveBeforeMinutes;
+    b.classList.toggle("on",on);
+    b.setAttribute("aria-pressed",String(on));
+  });
   const isSupervisor=typeof myProfile!=="undefined"&&myProfile&&myProfile.role==="supervisor";
+  const isPerformer=typeof myProfile!=="undefined"&&myProfile&&myProfile.role==="performer";
+  document.querySelectorAll(".notify-supervisor").forEach(el=>el.classList.toggle("hidden",!isSupervisor));
+  document.querySelectorAll(".notify-performer").forEach(el=>el.classList.toggle("hidden",!isPerformer));
   const btn=document.getElementById("btn-notify-edit");
-  if(btn) btn.classList.toggle("hidden",!isSupervisor);
+  if(btn) btn.classList.toggle("hidden",!(isSupervisor||isPerformer));
   const note=document.getElementById("notify-note");
   if(note){
-    const labels=[["start","開始"],["leave","離脱"],["break","休憩"]].filter(([k])=>v[k]).map(([,label])=>label);
+    const labels=isPerformer?[...(v.reserveBeforeMinutes>0?[`${v.reserveBeforeMinutes}分前`]:[]),...(v.reserveStart?["予約開始"]:[])]:[["start","開始"],["leave","離脱"],["break","休憩"]].filter(([k])=>v[k]).map(([,label])=>label);
     note.textContent=`${labels.length?labels.join("・"):"すべてオフ"} ›`;
   }
   const card=document.getElementById("notify-edit-card");
-  if(card&&!isSupervisor&&!card.classList.contains("hidden")){
+  if(card&&!isSupervisor&&!isPerformer&&!card.classList.contains("hidden")){
     card.classList.add("hidden");
     setSettingsListHidden(false);
   }
@@ -2311,10 +2321,42 @@ async function syncPushRegistration(){
   }
   if(p.registerPush) try{ await p.registerPush(); }catch(err){}
 }
+
+/* サボらん側の予約通知（ローカル通知）。予約一覧が変わるたび全件張り直す。
+   アプリ表示中は AppDelegate 側で表示を抑える（準備画面が出るため）。 */
+let reserveNotifySyncSeq=0; let reserveNotifySignature="";
+async function syncReservationNotifications(requestPermission=false){
+  const p=nativeLive(); if(!p||!p.scheduleReservationNotifications) return;
+  const seq=++reserveNotifySyncSeq;
+  const v=loadNotifySettings();
+  const items=[];
+  if(myProfile&&myProfile.role==="performer"&&(v.reserveBeforeMinutes>0||v.reserveStart)){
+    const now=Date.now();
+    const list=(typeof serverReservations!=="undefined"?serverReservations:[])
+      .slice().sort((a,b)=>new Date(a.at)-new Date(b.at)).slice(0,30);
+    for(const r of list){
+      const at=new Date(r.at).getTime(); if(!Number.isFinite(at)) continue;
+      const task=(r.settings&&r.settings.task)||"タイマー";
+      const beforeMs=v.reserveBeforeMinutes*60000;
+      if(beforeMs>0&&at-beforeMs>now+1000) items.push({id:`saboran-reserve-${r.id}-before`,at:at-beforeMs,title:"もうすぐ予約の時間だよ",body:`「${task}」は${v.reserveBeforeMinutes}分後に始まるよ。スマホを置いてね`});
+      if(v.reserveStart&&at>now+1000) items.push({id:`saboran-reserve-${r.id}-start`,at,title:"予約の時間だよ",body:`「${task}」を始めよう。スマホを置いてね`});
+    }
+  }
+  if(seq!==reserveNotifySyncSeq) return;
+  const signature=JSON.stringify(items);
+  if(signature===reserveNotifySignature&&!requestPermission) return;
+  reserveNotifySignature=signature;
+  try{ await p.scheduleReservationNotifications({items,requestPermission:items.length>0}); }catch(e){}
+}
 document.querySelectorAll(".notify-toggle").forEach(b=>b.addEventListener("click",async()=>{
   const v=loadNotifySettings(); v[b.dataset.notify]=!v[b.dataset.notify];
   localStorage.setItem(NOTIFY_KEY,JSON.stringify(v)); renderNotifySettings();
-  syncPushRegistration();
+  syncPushRegistration(); syncReservationNotifications(true);
+}));
+document.querySelectorAll(".notify-minute").forEach(b=>b.addEventListener("click",async()=>{
+  const v=loadNotifySettings(); v.reserveBeforeMinutes=Number(b.dataset.minutes);
+  localStorage.setItem(NOTIFY_KEY,JSON.stringify(v)); renderNotifySettings();
+  syncReservationNotifications(true);
 }));
 $("btn-preset-save").addEventListener("click", () => {
   if (presetDraft && presetDraft.some((p) => !p.name.trim())) {
@@ -4887,6 +4929,7 @@ function canCancelReservation(r) {
   return isSupervisorRole() ? isPartnerReservation(r) : !!r.cancelable;
 }
 function renderReserveList() {
+  syncReservationNotifications();
   const box = $("reserve-list");
   if (!box) return;
   const sup = isSupervisorRole();
