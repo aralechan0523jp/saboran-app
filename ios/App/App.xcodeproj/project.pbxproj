@@ -22,6 +22,7 @@
 		AA0000030000000000000001 /* SaboranWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000130000000000000001 /* SaboranWidget.swift */; };
 		AA0000040000000000000001 /* SaboranActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000140000000000000001 /* SaboranActivityAttributes.swift */; };
 		AA0000050000000000000001 /* SaboranWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = AA0000150000000000000001 /* SaboranWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AA0000060000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA0000190000000000000001 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -43,6 +44,7 @@
 		AA0000140000000000000001 /* SaboranActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaboranActivityAttributes.swift; sourceTree = "<group>"; };
 		AA0000170000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AA0000180000000000000001 /* SaboranWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SaboranWidget.entitlements; sourceTree = "<group>"; };
+		AA0000190000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AA0000150000000000000001 /* SaboranWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SaboranWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -100,7 +102,7 @@
 			path = App;
 			sourceTree = "<group>";
 		};
-		AA0000210000000000000001 /* SaboranWidget */ = {isa = PBXGroup; children = (AA0000130000000000000001 /* SaboranWidget.swift */, AA0000140000000000000001 /* SaboranActivityAttributes.swift */, AA0000170000000000000001 /* Info.plist */, AA0000180000000000000001 /* SaboranWidget.entitlements */, ); path = SaboranWidget; sourceTree = "<group>"; };
+		AA0000210000000000000001 /* SaboranWidget */ = {isa = PBXGroup; children = (AA0000130000000000000001 /* SaboranWidget.swift */, AA0000140000000000000001 /* SaboranActivityAttributes.swift */, AA0000170000000000000001 /* Info.plist */, AA0000180000000000000001 /* SaboranWidget.entitlements */, AA0000190000000000000001 /* Assets.xcassets */, ); path = SaboranWidget; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -178,7 +180,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		AA0000270000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AA0000270000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (AA0000060000000000000001 /* Assets.xcassets in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
