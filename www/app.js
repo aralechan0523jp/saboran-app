@@ -46,7 +46,7 @@ function setSettingsListHidden(hidden) {
     c.classList.toggle("hidden", hidden));
 }
 /* バージョン表示: アプデのたびにここを増やす */
-const APP_VERSION = "1.00.87";
+const APP_VERSION = "1.00.89";
 (function renderSettingsVersion() {
   const el = $("settings-version");
   if (el) el.textContent = `バージョン ${APP_VERSION}`;
@@ -394,6 +394,7 @@ function closeOnboarding() {
   $("onboarding").classList.add("hidden");
   document.body.classList.remove("onboarding-open");
   try { localStorage.setItem(ONBOARDING_SEEN_KEY, "1"); } catch (e) { /* 保存できなくても閉じる */ }
+  setTimeout(maybeAskPermissions, 400);
 }
 (function buildOnboardingDots() {
   const dots = $("onboarding-dots");
@@ -1025,6 +1026,7 @@ async function refresh() {
   if (!sb) return;
   if (!currentUser) {
     myProfile = null;
+    clearReservationNotifications(); // ログアウト後は予約通知を残さない
     showOnly(window.__preferLogin ? "view-auth" : "view-start");
     return;
   }
@@ -1076,6 +1078,8 @@ async function refresh() {
     await loadSupervisor();
     subscribeRealtime();
   }
+  // 名前・役割を決めた直後の最初の画面で、通知の許可を聞く
+  setTimeout(maybeAskPermissions, 700);
 }
 
 /* ---------- 認証 / プロフィール ---------- */
@@ -1194,6 +1198,7 @@ $("btn-switch-account").addEventListener("click", async () => {
   );
   if (!ok) return;
   window.__preferLogin = true;
+  await clearReservationNotifications(); await unregisterPushToken();
   await sb.auth.signOut();
   showOnly("view-auth");
 });
@@ -1257,6 +1262,7 @@ $("btn-signout").addEventListener("click", async (e) => {
   supWakeLockWanted = false;
   await releaseWakeLock();
   if (realtimeChannel) { sb.removeChannel(realtimeChannel); realtimeChannel = null; }
+  await clearReservationNotifications(); await unregisterPushToken();
   await sb.auth.signOut();
 });
 
@@ -2295,6 +2301,65 @@ document.getElementById("btn-notify-back")?.addEventListener("click",()=>{
   renderNotifySettings();
   window.scrollTo({top:0});
 });
+/* 最初の画面（名前・役割を決めた直後）で通知の許可を聞く。
+   Live Activity は iOS に許可ダイアログを出す仕組みがなく初期ON
+   （iPhoneの設定でOFFにできる）なので、ここでは案内だけする。
+   既に許可/拒否を決めた端末では出さない（既存利用者を邪魔しない）。 */
+const PERMISSION_ASKED_KEY = "mimamoru-permission-asked";
+let permissionAskInFlight = false;
+async function maybeAskPermissions() {
+  if (permissionAskInFlight || !myProfile || document.hidden) return;
+  if (localStorage.getItem(PERMISSION_ASKED_KEY)) return;
+  if (!$("onboarding").classList.contains("hidden")) return; // 案内を閉じた後に再判定
+  if (document.body.classList.contains("working")) return; // タイマー中・休憩中は出さない
+  const p = nativeLive();
+  if (!p || !p.getPermissionStatus || !p.requestNotifications) return; // web版・旧ビルド
+  permissionAskInFlight = true;
+  try {
+    const st = await p.getPermissionStatus();
+    if (!st || st.notifications !== "notDetermined") {
+      localStorage.setItem(PERMISSION_ASKED_KEY, "1");
+      return;
+    }
+    showPermissionCard(st.liveActivitiesEnabled !== false);
+  } catch (e) { /* 聞けなくても通常利用は止めない */ }
+  finally { permissionAskInFlight = false; }
+}
+function showPermissionCard(liveEnabled) {
+  if (document.querySelector(".permission-overlay")) return;
+  const isPerformer = myProfile && myProfile.role === "performer";
+  const lines = isPerformer
+    ? ["予約の時間をお知らせします",
+       "タイマー中はロック画面に残り時間を表示します"]
+    : ["サボらんの開始・離脱をお知らせします"];
+  if (isPerformer && !liveEnabled)
+    lines.push("ロック画面表示はiPhoneの設定でオンにできます");
+  const overlay = document.createElement("div");
+  overlay.className = "modal-overlay permission-overlay";
+  overlay.innerHTML = `
+    <div class="modal-box" role="dialog" aria-modal="true" aria-label="通知の許可">
+      <p class="modal-title permission-title">通知を許可しますか？</p>
+      ${lines.map((l) => `<p class="permission-line">${l}</p>`).join("")}
+      <p class="permission-note">あとから設定の「通知設定」で変えられます</p>
+      <div class="modal-btns">
+        <button type="button" class="permission-later">あとで</button>
+        <button type="button" class="permission-ok">許可する</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+  const close = () => {
+    localStorage.setItem(PERMISSION_ASKED_KEY, "1");
+    overlay.remove();
+  };
+  overlay.querySelector(".permission-later").addEventListener("click", close);
+  overlay.querySelector(".permission-ok").addEventListener("click", async () => {
+    close();
+    const p = nativeLive();
+    if (p && p.requestNotifications) { try { await p.requestNotifications(); } catch (e) {} }
+    syncPushRegistration();            // みまもり: APNs登録まで進める
+    syncReservationNotifications(true); // サボらん: 予約通知を張る
+  });
+}
 /* みまもりプッシュ通知: 端末トークン登録と通知設定のサーバー同期。
    送信は Supabase Edge Function (send-push) が events への insert を
    Database Webhook で受けて APNs へ送る。web版・サボらんでは何もしない */
@@ -2320,6 +2385,12 @@ async function syncPushRegistration(){
     return;
   }
   if(p.registerPush) try{ await p.registerPush(); }catch(err){}
+}
+
+async function unregisterPushToken(){
+  if(!pushToken||!sb) return;
+  const t=pushToken; pushToken=null;
+  try{ await sb.rpc("unregister_push_token",{p_token:t}); }catch(e){}
 }
 
 /* サボらん側の予約通知（ローカル通知）。予約一覧が変わるたび全件張り直す。
@@ -2348,14 +2419,22 @@ async function syncReservationNotifications(requestPermission=false){
   reserveNotifySignature=signature;
   try{ await p.scheduleReservationNotifications({items,requestPermission:items.length>0}); }catch(e){}
 }
+/* ログアウト・アカウント切替・削除時に、張ってある予約通知を全部消す */
+async function clearReservationNotifications(){
+  ++reserveNotifySyncSeq; reserveNotifySignature="[]";
+  const p=nativeLive(); if(!p||!p.scheduleReservationNotifications) return;
+  try{ await p.scheduleReservationNotifications({items:[],requestPermission:false}); }catch(e){}
+}
 document.querySelectorAll(".notify-toggle").forEach(b=>b.addEventListener("click",async()=>{
   const v=loadNotifySettings(); v[b.dataset.notify]=!v[b.dataset.notify];
   localStorage.setItem(NOTIFY_KEY,JSON.stringify(v)); renderNotifySettings();
+  if(v[b.dataset.notify]){ const p=nativeLive(); if(p&&p.requestNotifications) try{ await p.requestNotifications(); }catch(e){} }
   syncPushRegistration(); syncReservationNotifications(true);
 }));
 document.querySelectorAll(".notify-minute").forEach(b=>b.addEventListener("click",async()=>{
   const v=loadNotifySettings(); v.reserveBeforeMinutes=Number(b.dataset.minutes);
   localStorage.setItem(NOTIFY_KEY,JSON.stringify(v)); renderNotifySettings();
+  if(v.reserveBeforeMinutes>0){ const p=nativeLive(); if(p&&p.requestNotifications) try{ await p.requestNotifications(); }catch(e){} }
   syncReservationNotifications(true);
 }));
 $("btn-preset-save").addEventListener("click", () => {
@@ -4307,6 +4386,7 @@ $("btn-delete-account")?.addEventListener("click", async () => {
   supWakeLockWanted = false;
   await releaseWakeLock();
   if (realtimeChannel) { sb.removeChannel(realtimeChannel); realtimeChannel = null; }
+  await clearReservationNotifications(); await unregisterPushToken();
   await sb.auth.signOut();
   alert("アカウントを削除しました。");
 });
