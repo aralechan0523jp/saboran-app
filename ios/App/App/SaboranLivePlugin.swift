@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Capacitor
 import ActivityKit
 import UserNotifications
@@ -14,8 +15,10 @@ public class SaboranLivePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelega
         CAPPluginMethod(name: "update", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestNotifications", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "registerPush", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "playSound", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "stopSound", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "stopSound", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "scheduleReservationNotifications", returnType: CAPPluginReturnPromise)
     ]
     private let groupId = "group.jp.odimai.saboran"
     private var soundPlayer: AVAudioPlayer?
@@ -109,9 +112,60 @@ public class SaboranLivePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelega
             call.resolve()
         }
     }
+    // APNs: AppDelegate が受けた端末トークンを JS へ渡す
+    override public func load() {
+        NotificationCenter.default.addObserver(forName: Notification.Name("SaboranPushToken"), object: nil, queue: .main) { [weak self] note in
+            if let token = note.userInfo?["token"] as? String {
+                self?.notifyListeners("pushToken", data: ["token": token])
+            }
+        }
+    }
+    @objc func registerPush(_ call: CAPPluginCall) {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
+            if granted {
+                DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() }
+            }
+            call.resolve(["granted": granted, "error": error?.localizedDescription ?? ""])
+        }
+    }
     @objc func requestNotifications(_ call: CAPPluginCall) {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
             call.resolve(["granted": granted, "error": error?.localizedDescription ?? ""])
+        }
+    }
+
+    // サボらん側の予約ローカル通知。既存の予約通知を全て消して張り直す。
+    // アプリ表示中の抑制は AppDelegate.willPresent で行う。
+    @objc func scheduleReservationNotifications(_ call: CAPPluginCall) {
+        let items = call.getArray("items", JSObject.self) ?? []
+        let requestPermission = call.getBool("requestPermission") ?? false
+        let center = UNUserNotificationCenter.current()
+        let schedule = {
+            center.getPendingNotificationRequests { pending in
+                let old = pending.map(\.identifier).filter { $0.hasPrefix("saboran-reserve-") }
+                center.removePendingNotificationRequests(withIdentifiers: old)
+                var scheduled = 0
+                for item in items {
+                    guard let id = item["id"] as? String, id.hasPrefix("saboran-reserve-"),
+                          let atMs = (item["at"] as? NSNumber)?.doubleValue else { continue }
+                    let date = Date(timeIntervalSince1970: atMs / 1000)
+                    guard date.timeIntervalSinceNow > 1 else { continue }
+                    let content = UNMutableNotificationContent()
+                    content.title = item["title"] as? String ?? "予約の時間だよ"
+                    content.body = item["body"] as? String ?? "スマホを置いてね"
+                    content.sound = .default
+                    let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+                    let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+                    center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+                    scheduled += 1
+                }
+                call.resolve(["scheduled": scheduled])
+            }
+        }
+        if requestPermission && !items.isEmpty {
+            center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in schedule() }
+        } else {
+            schedule()
         }
     }
 }
