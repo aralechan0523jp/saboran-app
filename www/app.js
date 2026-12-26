@@ -1473,14 +1473,15 @@ function soundWavUrl(kind) {
 
 const loopWavCache = {};
 /* チカチカ中ループ再生用: 約30秒の音声に、終了音を（長さ＋2.5秒）間隔で繰り返し入れたもの */
-function soundLoopWavUrl(kind) {
-  if (loopWavCache[kind]) return loopWavCache[kind];
+function soundLoopWavUrl(kind, totalSec) {
+  const cacheKey = kind + ":" + (totalSec || 30);
+  if (loopWavCache[cacheKey]) return loopWavCache[cacheKey];
   const seq = SOUND_SEQS[kind];
   if (!seq) return null;
   const SR = 22050;
   const dur = soundDurationSec(kind);
   const step = dur + 2.5;
-  const total = 30;
+  const total = totalSec || 30;
   const n = Math.floor(SR * total);
   const data = new Float32Array(n);
   const env = (lt, d, vol) => lt < 0.02 ? vol * (lt / 0.02) : vol * Math.pow(0.0001 / vol, (lt - 0.02) / Math.max(d - 0.02, 0.01));
@@ -1511,7 +1512,7 @@ function soundLoopWavUrl(kind) {
   wstr(36, "data"); v.setUint32(40, n * 2, true);
   for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, data[i])) * 32767, true);
   const url = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
-  loopWavCache[kind] = url;
+  loopWavCache[cacheKey] = url;
   return url;
 }
 
@@ -1530,8 +1531,14 @@ function silentWavUrl() {
   wstr(36, "data"); v.setUint32(40, n * 2, true);
   return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
 }
+function isNativeApp() {
+  const c = window.Capacitor;
+  return !!(c && c.isNativePlatform && c.isNativePlatform());
+}
 function primeAudio() {
   ensureAudio();
+  // アプリ版で <audio> を再生すると、iOSのロック画面に「再生中メディア」として出てしまうため使わない
+  if (isNativeApp()) return;
   if (audioPrimed) return;
   if (!endAudioEl) endAudioEl = new Audio();
   endAudioEl.src = silentWavUrl();
@@ -1571,11 +1578,53 @@ function sweep(f1, f2, start, dur, vol) {
   osc.stop(t0 + dur + 0.05);
 }
 
+/* アプリ版の終了音はネイティブ再生（SaboranLive.playSound）。
+   <audio> 再生だとロック画面に再生中メディア（早送り・一時停止ボタン付き）が出るため。
+   ネイティブ側は mixWithOthers で再生し、Now Playing に出ないようにしている。 */
+let nativeSoundFailed = false;
+async function wavUrlToBase64(url) {
+  const buf = await (await fetch(url)).arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(bin);
+}
+async function playNativeSound(kind, loop) {
+  if (!isNativeApp() || nativeSoundFailed) return false;
+  const live = (typeof nativeLive === "function") ? nativeLive() : null;
+  if (!live || !live.playSound) { nativeSoundFailed = true; return false; }
+  try {
+    const url = loop ? soundLoopWavUrl(kind, soundDurationSec(kind) + 2.5) : soundWavUrl(kind);
+    if (!url) return false;
+    const data = await wavUrlToBase64(url);
+    const r = await live.playSound({ data, loop: !!loop });
+    if (r && r.played) return true;
+    nativeSoundFailed = true;
+    return false;
+  } catch (e) { nativeSoundFailed = true; return false; }
+}
+function stopNativeSound() {
+  if (!isNativeApp()) return;
+  try {
+    const live = (typeof nativeLive === "function") ? nativeLive() : null;
+    if (live && live.stopSound) live.stopSound().catch(() => {});
+  } catch (e) { /* noop */ }
+}
+function stopEndSound() {
+  stopNativeSound();
+  if (endAudioEl) { endAudioEl.loop = false; try { endAudioEl.pause(); } catch (e) { /* noop */ } }
+}
+
 async function playEndSound() {
   const kind = localStorage.getItem("pomodoro-sound") || "chime";
   if (kind === "off") return;
+  if (await playNativeSound(kind, false)) return;
   // まず <audio> 再生（タイマー終了のようなタップなしのタイミングでも鳴りやすい）
+  // ただしアプリ版では再生中メディア表示になるため、Web Audioフォールバックのみ使う
   try {
+    if (isNativeApp()) throw new Error("native: skip html audio");
     if (!endAudioEl) endAudioEl = new Audio();
     const url = soundWavUrl(kind);
     if (url) {
@@ -1645,7 +1694,12 @@ async function playFlashSound() {
   const kind = localStorage.getItem("pomodoro-sound") || "chime";
   if (kind === "off" || !SOUND_SEQS[kind]) return;
   const gen = ++flashSoundGen;
+  if (await playNativeSound(kind, true)) {
+    if (gen !== flashSoundGen) stopNativeSound();
+    return;
+  }
   try {
+    if (isNativeApp()) throw new Error("native: skip html audio");
     if (!endAudioEl) endAudioEl = new Audio();
     const url = soundLoopWavUrl(kind);
     if (url) {
@@ -1673,7 +1727,7 @@ function stopFlash() {
   document.body.classList.remove("flashing");
   clearInterval(flashSoundTimer);
   flashSoundTimer = null;
-  if (endAudioEl) { endAudioEl.loop = false; try { endAudioEl.pause(); } catch (e) { /* noop */ } }
+  stopEndSound();
 }
 /* チカチカ中は、画面のどこかをタップしても音とチカチカを止められる */
 document.addEventListener("pointerdown", () => {
@@ -3710,16 +3764,13 @@ function toggleSoundMute() {
   if (sel) sel.value = next;
   renderSoundChip();
   // 無音にしたら、鳴っている終了音も止める
-  if (next === "off" && endAudioEl && !endAudioEl.paused) {
-    endAudioEl.loop = false;
-    try { endAudioEl.pause(); } catch (e) { /* noop */ }
-  }
+  if (next === "off") stopEndSound();
   // チカチカ中に切り替えたら、再生中のループ音にもすぐ反映する
   if (document.body.classList.contains("flashing")) {
     if (next === "off") {
       clearInterval(flashSoundTimer);
       flashSoundTimer = null;
-      if (endAudioEl) { endAudioEl.loop = false; try { endAudioEl.pause(); } catch (e) { /* noop */ } }
+      stopEndSound();
     } else {
       playFlashSound();
     }
@@ -3735,7 +3786,7 @@ if (soundSelect) {
     localStorage.setItem("pomodoro-sound", soundSelect.value);
     renderSoundChip();
     if (soundSelect.value === "off") {
-      if (endAudioEl) { endAudioEl.loop = false; try { endAudioEl.pause(); } catch (e) { /* noop */ } }
+      stopEndSound();
       return;
     }
     playEndSound();
