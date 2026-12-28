@@ -110,6 +110,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .error { color: #b91c1c; font-size: 13px; min-height: 1.2em; }
 .ok { color: #16a34a; font-size: 13px; }
 .muted { color: #6b7280; font-size: 12px; }
+.timer-leave { color: #b07a8c; font-size: 12px; margin: 2px 0 0; }
 .center { text-align: center; }
 
 /* 円形タイマー */
@@ -405,7 +406,7 @@ body.working #account-label { pointer-events: none; opacity: .45; }
     margin: 0;
     justify-self: center;
   }
-  body.working #timer-status:empty, body.working #timer-error:empty,
+  body.working #timer-status:empty, body.working #timer-error:empty, body.working #timer-leave:empty,
   body.working #cycle-info:empty { display: none; }
   body.working .timer-card > p,
   body.working #timer-active > *:not(.timer-wrap),
@@ -447,6 +448,7 @@ body.dark button.theme-toggle { background: transparent; color: #f5f5f5; border:
 body.dark .notice { background: #1a1a1a; }
 body.dark .error { color: #f87171; }
 body.dark .muted { color: #9ca3af; }
+body.dark .timer-leave { color: #c9a0ae; }
 body.dark .timer-ring .track { stroke: #333; }
 body.dark .timer-ring .prog { stroke: #f5f5f5; }
 body.dark .timer-ring .prog.running { stroke: #16a34a; }
@@ -1266,11 +1268,9 @@ body.dark .reserve-at-box.past .reserve-time-input{color:#f87171}
   button.reserve-at-summary{min-height:40px;padding:6px 4px}
 }
 
-/* ---------- 初回案内（5ページ）と設定内の ? ボタン ---------- */
+/* ---------- 初回案内（4ページ） ---------- */
 .drawer-top-btns{display:flex;justify-content:flex-end;gap:8px;margin-bottom:8px}
 .drawer-top-btns button.drawer-close{margin:0}
-button.drawer-help{width:36px;height:36px;min-width:36px;margin:0;padding:0;border-radius:50%;background:transparent;color:inherit;border:1px solid #d1d5db;font-size:17px;font-weight:700;line-height:1;display:flex;align-items:center;justify-content:center}
-body.dark button.drawer-help{background:transparent;color:#f5f5f5;border-color:#555}
 
 #onboarding{position:fixed;inset:0;z-index:220;color:#292524;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);background:#fef8ec}
 #onboarding.hidden{display:none}
@@ -1451,3 +1451,242 @@ body.dark .notify-minute.on{background:var(--theme)}
 .permission-note { margin: 12px 0 0; font-size: 12px; color: #6b7280; }
 body.dark .permission-note { color: #9ca3af; }
 .modal-btns .permission-ok { font-weight: 700; }
+
+/* ヘルプ（設定ドロワーのサブ画面） */
+#help-card .set-row:first-of-type{margin-top:0}
+.help-faq-title{font-size:15px;margin:18px 0 2px}
+.help-faq{margin-top:8px;padding:0 14px;background:#fff;color:#111;border:1px solid #e5e7eb;border-radius:12px}
+.help-faq summary{padding:14px 0;font-size:14px;cursor:pointer;list-style:none}
+.help-faq summary::-webkit-details-marker{display:none}
+.help-faq summary::after{content:"›";float:right;color:#6b7280}
+.help-faq[open] summary::after{transform:rotate(90deg)}
+.help-faq p{margin:0;padding:0 0 14px;font-size:14px;line-height:1.7;color:#374151}
+body.dark .help-faq{background:#17171d;color:#f5f5f7;border-color:#2a2a33}
+body.dark .help-faq p{color:#d1d5db}
+body.dark .help-faq summary::after{color:#9ca3af}
+
+/* 横画面のヘッダー横幅対策: fixedヘッダーの520px上限で中央寄せになり、
+   ダークボタンが画面右端ではなく中央右に浮き、ぼかし帯が途中で切れていた。
+   横画面ではヘッダーを画面幅いっぱいにし、⚙️・名前ピルは左、
+   ダークボタンは右端に置く。カードへの重なり自体は今のまま。 */
+.theme-left { flex: 0 1 auto; }
+button.name-pill { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+button.theme-toggle { flex: none; }
+@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (min-width: 900px) {
+  .topbar {
+    max-width: none;
+    padding-left: calc(8px + env(safe-area-inset-left));
+    padding-right: calc(8px + env(safe-area-inset-right));
+  }
+}
+
+/* 中断ボタンA案: 下部の大きなボタンではなく、カード右上
+   （みまもり表示と同じ行の右端）に小さめのピルで置く。
+   要素自体は #timer-active の中にあるので、タイマー中以外は
+   画面ごと隠れ、キャンセル不可予約での非表示などの既存ロジックもそのまま効く。 */
+.timer-card { position: relative; }
+#btn-abandon {
+  position: absolute;
+  top: 11px;
+  right: 16px;
+  width: auto;
+  margin: 0;
+  padding: 5px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  z-index: 2;
+}
+body.working .timer-card #btn-abandon { width: auto; margin: 0; }
+/* みまもり表示が長い時は中断ピルの下に潜らないよう右に余白を取る
+   （中断ボタンが出ている時だけ） */
+.timer-card:has(#timer-active:not(.hidden) #btn-abandon:not(.hidden)) .watch-line {
+  padding-right: 92px;
+}
+
+/* 横画面タイマー中を1画面に収める: 上下84pxずつの余白と段落マージンで
+   カードが画面高さを超え、スクロールできてしまっていた。
+   タイマー中（body.working）だけ余白・ボタン・円を詰め、
+   既存の「収まればスクロール固定」判定が効く高さにする。
+   収まらない条件では min-height なので通常通りスクロールできる。 */
+@media (orientation: landscape) and (max-height: 560px) {
+  body.working main {
+    min-height: 100svh;
+    padding-top: calc(68px + env(safe-area-inset-top));
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+  body.working .tabbar { display: none; }
+  body.working .timer-card {
+    min-height: calc(100svh - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    margin-bottom: 0;
+    padding: 10px 16px;
+    row-gap: 6px;
+  }
+  body.working .timer-card p { margin: 0; }
+  body.working .timer-card .auto-advance-row { margin: 0; }
+  body.working .timer-card .timer-wrap {
+    width: min(300px, calc(100svh - 104px));
+    height: min(300px, calc(100svh - 104px));
+  }
+}
+/* 低い横画面（SE系375px・動画の端末360px程度）ではボタンも少し詰める */
+@media (orientation: landscape) and (max-height: 430px) {
+  body.working .timer-card { row-gap: 5px; }
+  body.working .timer-card button { padding-top: 9px; padding-bottom: 9px; }
+  body.working .timer-card button.big { padding-top: 11px; padding-bottom: 11px; }
+  body.working .timer-card #btn-abandon { padding-top: 5px; padding-bottom: 5px; }
+}
+/* さらに低い横画面（320px程度）でも収まるよう文字と余白を詰める */
+@media (orientation: landscape) and (max-height: 400px) {
+  body.working .timer-card { padding: 8px 14px; row-gap: 4px; }
+  body.working .timer-card p { line-height: 1.35; }
+  body.working .timer-time { font-size: 44px; }
+}
+/* 狭い横画面では右カラムのボタンが細くなり文字が収まらないため広げる */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 720px) {
+  body.working .timer-card button { width: 82%; }
+  body.working .timer-card button.big { font-size: 15px; }
+  body.working .timer-card #btn-abandon { width: auto; }
+}
+
+/* サイクルをやめるも中断すると同じ位置: カード右上に小さめピル。
+   要素は #timer-break の中にあるので休憩中以外は画面ごと隠れ、
+   長休憩での非表示など既存ロジックもそのまま効く。 */
+#btn-break-end {
+  position: absolute;
+  top: 11px;
+  right: 16px;
+  width: auto;
+  margin: 0;
+  padding: 5px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  z-index: 2;
+}
+body.working .timer-card #btn-break-end { width: auto; margin: 0; }
+.timer-card:has(#timer-break:not(.hidden) #btn-break-end:not(.hidden)) .watch-line {
+  padding-right: 148px;
+}
+
+/* 自動で進むの位置をタイマー中・休憩中でそろえる:
+   どちらも円の下・ボタン群の上。状態表示（サイクル情報・到達文・離脱表示）の
+   高さをあらかじめ確保し、文が出ても自動で進むが大きく跳ねないようにする。
+   休憩中は break-status にタイマー中3行分と同じ高さを確保する。 */
+body.working #cycle-info,
+body.working #timer-status {
+  min-height: 18px;
+  margin: 2px 0 0;
+  line-height: 1.5;
+}
+body.working #timer-leave {
+  display: block;
+  min-height: 18px;
+  margin: 2px 0 0;
+  line-height: 1.5;
+}
+body.working #break-status {
+  min-height: 58px;
+  margin: 2px 0 0;
+  line-height: 1.5;
+}
+body.working .timer-card .auto-advance-row { margin: 6px 0 2px; }
+@media (orientation: landscape) and (max-height: 560px) {
+  body.working .timer-card .auto-advance-row { margin: 0; }
+  /* 横画面でも状態表示の行を確保して自動で進むの位置を固定する */
+  body.working #cycle-info:empty,
+  body.working #timer-status:empty,
+  body.working #timer-leave:empty { display: block; }
+  body.working #cycle-info,
+  body.working #timer-status,
+  body.working #timer-leave { min-height: 16px; margin: 0; line-height: 1.35; }
+  body.working #break-status { min-height: 60px; margin: 0; line-height: 1.35; }
+}
+@media (orientation: landscape) and (max-height: 430px) {
+  body.working .timer-card #btn-break-end { padding-top: 5px; padding-bottom: 5px; }
+}
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 720px) {
+  body.working .timer-card #btn-break-end { width: auto; }
+}
+body.working #timer-error { margin: 2px 0 0; }
+body.working #timer-error:empty { display: none; }
+/* 休憩中はテーマカラー背景: カード背景を選んでいるテーマカラーの薄い色にし、
+   タイマー中と一目で見分けられるようにする。ライトは pale を少し濃くした
+   薄い背景に濃い文字、ダークはテーマ色を暗く沈めた背景に白系文字（眩しくしない）。
+   黒・白テーマはグレー系に寄せる（body[data-theme-color] で判定）。
+   休憩が終わった後（break-status に文が出た時）は背景を戻し、
+   時間到達の背景点滅がカードで隠れないようにする。 */
+.timer-card:has(> #timer-break:not(.hidden)) {
+  background: color-mix(in srgb, var(--theme-pale) 90%, var(--theme) 10%);
+  border-color: var(--theme-pale-border);
+}
+body.dark .timer-card:has(> #timer-break:not(.hidden)) {
+  background: color-mix(in srgb, var(--theme) 24%, #08080a 76%);
+  border-color: color-mix(in srgb, var(--theme) 45%, #000 55%);
+}
+body[data-theme-color="white"] .timer-card:has(> #timer-break:not(.hidden)) {
+  background: #edf0f3;
+  border-color: #cbd5e1;
+}
+body.dark[data-theme-color="black"] .timer-card:has(> #timer-break:not(.hidden)) {
+  background: #262626;
+  border-color: #404040;
+}
+.timer-card:has(> #timer-break:not(.hidden)):has(#break-status:not(:empty)) {
+  background: transparent;
+}
+/* 円の線・「休憩中」・音チップもテーマ色に合わせる */
+#timer-break .timer-ring .track { stroke: color-mix(in srgb, var(--theme-pale-border) 55%, #fff 45%); }
+#timer-break .timer-ring .prog.break {
+  stroke: color-mix(in srgb, var(--theme) 75%, var(--theme-text) 25%);
+}
+body.dark #timer-break .timer-ring .track { stroke: rgba(255,255,255,.18); }
+body.dark #timer-break .timer-ring .prog.break { stroke: var(--theme-bright); }
+body[data-theme-color="white"] #timer-break .timer-ring .prog.break { stroke: #94a3b8; }
+#break-label {
+  font-size: 17px;
+  font-weight: 800;
+  color: color-mix(in srgb, var(--theme-text) 82%, #111 18%);
+  max-width: none;
+}
+body.dark #break-label { color: var(--theme-bright); }
+#timer-break button.sound-chip {
+  background: rgba(255,255,255,.65);
+  color: color-mix(in srgb, var(--theme-text) 82%, #111 18%);
+}
+body.dark #timer-break button.sound-chip {
+  background: rgba(255,255,255,.12);
+  color: color-mix(in srgb, var(--theme-bright) 55%, #fff 45%);
+}
+/* 開始ボタン・トグルはテーマ色（既存の var(--theme)）のまま。
+   黒・白テーマだけ背景に埋もれないようグレー系に寄せる */
+body[data-theme-color="white"] #btn-break-next {
+  background: #e5e7eb;
+  color: #111827;
+  border: 1px solid #cbd5e1;
+}
+body.dark[data-theme-color="black"] #btn-break-next {
+  background: #e5e5e5;
+  color: #18181b;
+}
+body[data-theme-color="white"] #timer-break .goal-switch.on { background: #94a3b8; }
+body.dark[data-theme-color="black"] #timer-break .goal-switch.on { background: #737373; }
+/* 案内文「休憩が終わる前に戻ってきてね」: 自動で進むの上。
+   break-status の確保高さから1行分を引いて、自動で進むの位置は変えない。
+   休憩が終わったら案内は消し、確保高さを元に戻す。 */
+.break-guide {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #4b5563;
+}
+body.dark .break-guide { color: #c9ccd1; }
+body.working #break-status { min-height: 38px; }
+.timer-card:has(#break-status:not(:empty)) .break-guide { display: none; }
+body.working .timer-card:has(#break-status:not(:empty)) #break-status { min-height: 58px; }
+@media (orientation: landscape) and (max-height: 560px) {
+  body.working #break-status { min-height: 44px; }
+  .break-guide { margin: 0; line-height: 1.35; }
+  body.working .timer-card:has(#break-status:not(:empty)) #break-status { min-height: 60px; }
+}
+@media (orientation: landscape) and (min-width: 900px) {
+  #break-label { font-size: 20px; }
+}
