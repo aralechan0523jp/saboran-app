@@ -1419,10 +1419,30 @@ body.dark button.onboarding-next{background:#ec4899;color:#fff}
 .topbar{position:fixed;top:0;left:0;right:0;z-index:40;max-width:520px;margin:0 auto;padding-left:8px;padding-right:8px;box-sizing:border-box}
 main{padding-top:calc(84px + env(safe-area-inset-top))}
 /* ヘッダーの実高さは 上余白20px+safe-area + 中身34px(⚙️) + 下余白10px
-   = 64px+safe-area。プルダウンの固定位置をそこに合わせる
-   (mainの84pxに合わせると20pxの隙間ができて後ろが透ける)。
-   髪の毛ほどの線が出ないよう1pxだけ重ねる。 */
-.person-filter,.motibe-filter{top:calc(63px + env(safe-area-inset-top))}
+   = 64px+safe-area。
+   プルダウンはstickyだとWKWebViewでスクロール中の描画が遅れ、
+   枠が二重に見えたり上下に跳んだりする(ヘッダーをfixedにしたのと
+   同じ理由。2026-12-31ビルド63の動画で確認)。初期位置もmainの
+   上余白84px+safe-areaでヘッダーから20px離れていた。
+   ヘッダーと同じfixedにして下端に1pxだけ重ね、常時くっつける。
+   fixedで流れから外れる分、表示中だけ親に66px(プルダウン約50px+
+   下余白16px)の上余白を足してカードの位置を変えない。
+   selectが無い時(読み込み中・相手なしの文言)は流れの中のまま。 */
+.person-filter:has(>select),.motibe-filter:has(>select){
+  position:fixed;top:calc(63px + env(safe-area-inset-top));
+  left:0;right:0;z-index:39;max-width:520px;margin:0 auto;
+  padding:6px 8px;transform:translateZ(0);
+}
+#panel-sup-history:has(>.person-filter>select),
+#panel-reserve:has(>.person-filter>select),
+#motibe-body:has(>.motibe-filter>select){padding-top:66px}
+@media (min-width:700px){
+  .person-filter:has(>select),.motibe-filter:has(>select){max-width:720px}
+}
+@media (orientation:landscape) and (max-height:560px),
+       (orientation:landscape) and (min-width:900px){
+  .person-filter:has(>select),.motibe-filter:has(>select){max-width:860px}
+}
 .tabbar{transform:translateZ(0);will-change:transform}
 .topbar{transform:translateZ(0)}
 
