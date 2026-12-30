@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 45
     env:
       ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
