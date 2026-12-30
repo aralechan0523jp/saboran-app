@@ -5,6 +5,7 @@ import ActivityKit
 import UserNotifications
 import WidgetKit
 import AVFoundation
+import StoreKit
 
 @objc(SaboranLivePlugin)
 public class SaboranLivePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
@@ -19,7 +20,11 @@ public class SaboranLivePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelega
         CAPPluginMethod(name: "registerPush", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "playSound", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopSound", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "scheduleReservationNotifications", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "scheduleReservationNotifications", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getPremiumProduct", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getPremiumStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "purchasePremium", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "restorePremium", returnType: CAPPluginReturnPromise)
     ]
     private let groupId = "group.jp.odimai.saboran"
     private var soundPlayer: AVAudioPlayer?
@@ -114,7 +119,20 @@ public class SaboranLivePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelega
         }
     }
     // APNs: AppDelegate が受けた端末トークンを JS へ渡す
+    // 有料プラン: 承認待ち・更新・解約などの取引変化をJSへ知らせる
+    private var premiumUpdatesTask: Task<Void, Never>?
     override public func load() {
+        if #available(iOS 15.0, *) {
+            premiumUpdatesTask = Task { [weak self] in
+                for await update in Transaction.updates {
+                    if case .verified(let transaction) = update {
+                        await transaction.finish()
+                        let st = await self?.premiumStatus() ?? ["active": false]
+                        self?.notifyListeners("premiumChanged", data: st)
+                    }
+                }
+            }
+        }
         NotificationCenter.default.addObserver(forName: Notification.Name("SaboranPushToken"), object: nil, queue: .main) { [weak self] note in
             if let token = note.userInfo?["token"] as? String {
                 self?.notifyListeners("pushToken", data: ["token": token])
@@ -187,6 +205,90 @@ public class SaboranLivePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelega
             center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in schedule() }
         } else {
             schedule()
+        }
+    }
+
+    // ---------- 有料プラン（StoreKit 2） ----------
+    // 月260円・買った人だけに効く。加入中はJS側でトークンを減らさない。
+    private let premiumProductId = "jp.odimai.saboran.premium.monthly"
+
+    @available(iOS 15.0, *)
+    private func premiumStatus() async -> [String: Any] {
+        var active = false
+        var expiresAt: Double = 0
+        for await result in Transaction.currentEntitlements {
+            guard case .verified(let transaction) = result,
+                  transaction.productID == premiumProductId,
+                  transaction.revocationDate == nil else { continue }
+            if let exp = transaction.expirationDate {
+                if exp > Date() { active = true; expiresAt = exp.timeIntervalSince1970 * 1000 }
+            } else {
+                active = true
+            }
+        }
+        return ["active": active, "expiresAt": expiresAt]
+    }
+
+    @objc func getPremiumStatus(_ call: CAPPluginCall) {
+        guard #available(iOS 15.0, *) else { call.resolve(["active": false, "expiresAt": 0]); return }
+        Task { call.resolve(await premiumStatus()) }
+    }
+
+    @objc func getPremiumProduct(_ call: CAPPluginCall) {
+        guard #available(iOS 15.0, *) else { call.resolve([:]); return }
+        Task {
+            do {
+                let products = try await Product.products(for: [premiumProductId])
+                guard let product = products.first else { call.resolve([:]); return }
+                var result = await premiumStatus()
+                result["displayPrice"] = product.displayPrice
+                result["displayName"] = product.displayName
+                call.resolve(result)
+            } catch {
+                call.resolve(["error": "\(error)"])
+            }
+        }
+    }
+
+    @objc func purchasePremium(_ call: CAPPluginCall) {
+        guard #available(iOS 15.0, *) else { call.resolve(["active": false]); return }
+        Task { @MainActor in
+            do {
+                let products = try await Product.products(for: [premiumProductId])
+                guard let product = products.first else {
+                    call.resolve(["active": false, "error": "product not found"]); return
+                }
+                let result = try await product.purchase()
+                switch result {
+                case .success(let verification):
+                    if case .verified(let transaction) = verification {
+                        await transaction.finish()
+                        call.resolve(await premiumStatus())
+                    } else {
+                        call.resolve(["active": false, "error": "unverified"])
+                    }
+                case .userCancelled:
+                    call.resolve(["active": false, "cancelled": true])
+                case .pending:
+                    call.resolve(["active": false, "pending": true])
+                @unknown default:
+                    call.resolve(["active": false])
+                }
+            } catch {
+                call.resolve(["active": false, "error": "\(error)"])
+            }
+        }
+    }
+
+    @objc func restorePremium(_ call: CAPPluginCall) {
+        guard #available(iOS 15.0, *) else { call.resolve(["active": false]); return }
+        Task {
+            do {
+                try await AppStore.sync()
+                call.resolve(await premiumStatus())
+            } catch {
+                call.resolve(["active": false, "error": "\(error)"])
+            }
         }
     }
 }
