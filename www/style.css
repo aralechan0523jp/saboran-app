@@ -197,6 +197,9 @@ body.working .accent-row { display: none; }
   margin-top: 4px;
   max-width: 150px;
 }
+/* 円の中のタスク名と目標は2行。長い名前でも円からはみ出さないよう折り返す */
+#timer-task { max-width: 160px; }
+.timer-task-name, .timer-task-goal { display: block; overflow-wrap: anywhere; }
 button.sound-chip {
   width: auto;
   margin: 4px 0 0;
@@ -1415,7 +1418,11 @@ body.dark button.onboarding-next{background:#ec4899;color:#fff}
 /* アプリ(WKWebView)でstickyヘッダーが動く対策: fixed固定 */
 .topbar{position:fixed;top:0;left:0;right:0;z-index:40;max-width:520px;margin:0 auto;padding-left:8px;padding-right:8px;box-sizing:border-box}
 main{padding-top:calc(84px + env(safe-area-inset-top))}
-.person-filter,.motibe-filter{top:calc(84px + env(safe-area-inset-top))}
+/* ヘッダーの実高さは 上余白20px+safe-area + 中身34px(⚙️) + 下余白10px
+   = 64px+safe-area。プルダウンの固定位置をそこに合わせる
+   (mainの84pxに合わせると20pxの隙間ができて後ろが透ける)。
+   髪の毛ほどの線が出ないよう1pxだけ重ねる。 */
+.person-filter,.motibe-filter{top:calc(63px + env(safe-area-inset-top))}
 .tabbar{transform:translateZ(0);will-change:transform}
 .topbar{transform:translateZ(0)}
 
@@ -1489,6 +1496,16 @@ button.theme-toggle { flex: none; }
    要素自体は #timer-active の中にあるので、タイマー中以外は
    画面ごと隠れ、キャンセル不可予約での非表示などの既存ロジックもそのまま効く。 */
 .timer-card { position: relative; }
+/* 中断する／サイクルをやめるの色は名前ピルと同じ薄いテーマカラー＋白字
+   （白テーマだけ --theme-on-soft が濃い色になる）。ID指定なので
+   button.secondary や body.dark button.secondary より優先され、
+   ライト／ダークとも同じ色になる。 */
+#btn-abandon, #btn-break-end {
+  background: var(--theme-soft);
+  color: var(--theme-on-soft);
+  border: none;
+  box-shadow: none;
+}
 #btn-abandon {
   position: absolute;
   top: 11px;

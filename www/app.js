@@ -46,11 +46,40 @@ function setSettingsListHidden(hidden) {
     c.classList.toggle("hidden", hidden));
 }
 /* バージョン表示: アプデのたびにここを増やす */
-const APP_VERSION = "1.00.107";
+const APP_VERSION = "1.00.112";
 (function renderSettingsVersion() {
   const el = $("settings-version");
   if (el) el.textContent = `バージョン ${APP_VERSION}`;
 })();
+
+/* Supabaseのエラー文（英語）を日本語に変換する。
+   知らないエラーは英語をそのまま出さず、汎用の日本語にする。 */
+function authErrorJa(error) {
+  const msg = String((error && error.message) || error || "");
+  const code = String((error && error.code) || "");
+  const rules = [
+    [/invalid login credentials/i, "メールアドレスかパスワードが違うみたい。"],
+    [/email not confirmed/i, "確認メールの中のリンクを開いてから、もう一度ログインしてね。"],
+    [/user already registered|already been registered|already exists/i, "このメールアドレスはもう登録されてるみたい。ログインしてみてね。"],
+    [/password should be at least (\d+)/i, (m) => `パスワードは${m[1]}文字以上にしてね。`],
+    [/password.*(too short|weak)/i, "パスワードが短いか、弱いみたい。もう少し長くしてね。"],
+    [/new password should be different/i, "今までと違うパスワードにしてね。"],
+    [/unable to validate email|invalid email|email address.*invalid/i, "メールアドレスの形が違うみたい。確認してね。"],
+    [/signups not allowed|signup.*disabled/i, "今は新規登録できないみたい。"],
+    [/anonymous sign-ins are disabled/i, "今ははじめられないみたい。少し待ってから試してね。"],
+    [/email rate limit|rate limit|too many requests|over_email_send_rate_limit/i, "少し混み合ってるみたい。しばらく待ってから、もう一度試してね。"],
+    [/for security purposes, you can only request this after (\d+)/i, (m) => `少し待ってから試してね（あと${m[1]}秒くらい）。`],
+    [/user not found/i, "このメールアドレスのアカウントが見つからないみたい。"],
+    [/session.*(expired|not found)|invalid.*token|refresh token/i, "ログインの期限が切れたみたい。もう一度ログインしてね。"],
+    [/failed to fetch|network|load failed|fetch/i, "通信できてないみたい。ネットにつながってるか確認して、もう一度試してね。"],
+    [/duplicate key|already in use/i, "このメールアドレスはもう使われてるみたい。"],
+  ];
+  for (const [re, text] of rules) {
+    const m = msg.match(re) || code.match(re);
+    if (m) return typeof text === "function" ? text(m) : text;
+  }
+  return "うまくいかなかったみたい。もう一度試してね。";
+}
 
 /* ---------- トークン（試作） ----------
    100%=5000ポイント・最大50000（1000%(MAX)）・初期3000=60%（既存の保存残量は変えない）。
@@ -736,6 +765,7 @@ function applyTab() {
     t.classList.toggle("on", t.dataset.tab === currentTab));
   if (currentTab === "timer") document.querySelector('#tabbar .tab[data-tab="timer"]').classList.remove("alerting");
   syncSupWakeLock(); // 監視タブを離れたら解放、戻ったら対象がいる間だけ保持
+  syncPairPolling(); // 登録タブ表示中だけペアの変化を確認する
 }
 
 document.querySelectorAll("#tabbar .tab").forEach((t) =>
@@ -748,6 +778,76 @@ document.querySelectorAll("#tabbar .tab").forEach((t) =>
 
 /* 設定タブの名前変更は名前ピルと同じ処理を使う */
 $("btn-rename").addEventListener("click", () => $("account-label").click());
+
+/* ---------- 登録タブ表示中だけペアの変化を確認する（A案） ----------
+   招待コード表示中も止めない（相手が入力するのを待つ場面）。
+   変化がない時は描き直さないのでちらつかず、長押し中も邪魔しない。 */
+let pairPollTimer = null;
+let pairPollBusy = false;
+let pairSignature = null; // 描画済みペア一覧の署名（loadPerformer/loadSupervisor が更新）
+let pairPointerDown = false; // ペア一覧を押している間は描き直しを待つ
+
+function pairSigOf(rows) { return JSON.stringify(rows); }
+function pairSigRow(p, partnerId, name, role) {
+  return [p.id, partnerId || null, p.is_main ? 1 : 0, p.invite_code || null, name || null, role || null];
+}
+function pairPollWanted() {
+  return !!(sb && currentUser && myProfile && currentTab === "pair"
+    && !document.hidden && !document.body.classList.contains("working"));
+}
+function syncPairPolling() {
+  if (pairPollWanted()) {
+    if (!pairPollTimer) {
+      pairPollTimer = setInterval(pollPairs, 4000);
+      pollPairs(); // タブに入った直後にも1回確認する
+    }
+  } else if (pairPollTimer) {
+    clearInterval(pairPollTimer);
+    pairPollTimer = null;
+  }
+}
+async function pollPairs() {
+  if (!pairPollWanted()) { syncPairPolling(); return; }
+  if (pairPollBusy || pairPointerDown) return;
+  pairPollBusy = true;
+  try {
+    const performer = myProfile.role === "performer";
+    let q = sb.from("pairs").select("*");
+    q = performer
+      ? q.eq("performer_id", currentUser.id).order("created_at", { ascending: false })
+      : q.eq("supervisor_id", currentUser.id).order("created_at", { ascending: true }).order("id", { ascending: true });
+    const { data: pairs, error } = await q;
+    if (error || !pairs) return;
+    const partnerIds = [...new Set(pairs.map((p) => performer ? p.supervisor_id : p.performer_id).filter(Boolean))];
+    const profiles = {};
+    if (partnerIds.length > 0) {
+      const { data: profs } = await sb.from("profiles")
+        .select("id, display_name, role").in("id", partnerIds);
+      for (const pr of profs || []) profiles[pr.id] = pr;
+    }
+    const sig = pairSigOf(pairs.map((p) => {
+      const partnerId = performer ? p.supervisor_id : p.performer_id;
+      const pr = partnerId ? profiles[partnerId] : null;
+      return pairSigRow(p, partnerId,
+        partnerId ? (pr ? pr.display_name : "（不明）") : null,
+        pr ? pr.role : null);
+    }));
+    if (pairSignature === null) { pairSignature = sig; return; }
+    if (sig !== pairSignature) {
+      // つながった・解除された・メインが変わった時だけ描き直す
+      if (performer) await loadPerformer();
+      else await loadSupervisor();
+    }
+  } catch (e) { /* 通信エラー時は次の確認で拾う */ }
+  finally { pairPollBusy = false; }
+}
+document.addEventListener("pointerdown", (e) => {
+  if (e.target.closest && e.target.closest("#pair-list-performer, #pair-list-supervisor")) pairPointerDown = true;
+});
+for (const ev of ["pointerup", "pointercancel"]) {
+  document.addEventListener(ev, () => { pairPointerDown = false; });
+}
+document.addEventListener("visibilitychange", () => syncPairPolling());
 
 function fmtClock(sec) {
   sec = Math.max(0, Math.ceil(sec));
@@ -1241,6 +1341,7 @@ async function refresh() {
   $("account-label").textContent = `${myProfile.display_name} - ${myProfile.role === "performer" ? "サボらん" : "みまもり"}`;
   $("account-label").classList.toggle("role-perf", myProfile.role === "performer");
   $("account-label").classList.toggle("role-sup", myProfile.role !== "performer");
+  pairSignature = null; // 役割・アカウント切替直後は描き直し済みとして扱う
   if (myProfile.role === "performer") {
     showOnly("view-performer");
     applyTab();
@@ -1348,7 +1449,7 @@ $("btn-start-anon").addEventListener("click", async () => {
     currentUser = data.user;
     await refresh();
   } catch (e) {
-    $("anon-error").textContent = `はじめられませんでした: ${e.message}`;
+    $("anon-error").textContent = `はじめられませんでした。${authErrorJa(e)}`;
   } finally {
     $("btn-start-anon").disabled = false;
   }
@@ -1361,7 +1462,7 @@ $("btn-link-email").addEventListener("click", async () => {
   const password = window.prompt("パスワードを設定してください（6文字以上）");
   if (!password) return;
   const { error } = await sb.auth.updateUser({ email: email.trim(), password });
-  if (error) { alert(`設定できませんでした: ${error.message}`); return; }
+  if (error) { alert(`設定できませんでした。${authErrorJa(error)}`); return; }
   alert("設定しました。確認メールが届いた場合はリンクを開いてください。次からはそのメールとパスワードでログインできます。");
 });
 
@@ -1383,7 +1484,7 @@ $("btn-signin").addEventListener("click", async () => {
     email: $("auth-email").value.trim(),
     password: $("auth-password").value,
   });
-  if (error) $("auth-error").textContent = `ログインできませんでした: ${error.message}`;
+  if (error) $("auth-error").textContent = `ログインできませんでした。${authErrorJa(error)}`;
 });
 
 $("btn-signup").addEventListener("click", async () => {
@@ -1393,7 +1494,7 @@ $("btn-signup").addEventListener("click", async () => {
     password: $("auth-password").value,
   });
   if (error) {
-    $("auth-error").textContent = `登録できませんでした: ${error.message}`;
+    $("auth-error").textContent = `登録できませんでした。${authErrorJa(error)}`;
   } else {
     $("auth-error").textContent = "登録しました。確認メールが届いた場合はリンクを開いてからログインしてください。";
   }
@@ -1491,10 +1592,12 @@ async function loadPerformer() {
   let watched = false;
   const watcherNames = [];
   let pendingCode = "";
+  const sigRows = [];
   for (const p of pairs || []) {
     if (p.supervisor_id) {
       const name = await profileName(p.supervisor_id);
       const role = await profileRole(p.supervisor_id);
+      sigRows.push(pairSigRow(p, p.supervisor_id, name, role));
       if (role === "supervisor") {
         watched = true;
         if (p.is_main) watcherNames.unshift(name);
@@ -1509,10 +1612,12 @@ async function loadPerformer() {
         listHtml += `<div class="row"><span class="pair-name">${esc(name)}</span><span class="pair-badges"><span class="badge warn">休止</span> <button type="button" class="mini" data-remove-pair="${p.id}" data-name="${esc(name)}">解除</button></span></div>`;
       }
     } else {
+      sigRows.push(pairSigRow(p, null, null, null));
       if (!pendingCode) pendingCode = p.invite_code;
       listHtml += `<div class="row"><span>招待コード発行済み</span><span class="badge warn">みまもる人の参加待ち</span></div>`;
     }
   }
+  pairSignature = pairSigOf(sigRows);
   list.innerHTML = listHtml ? `<h3 class="pair-head">みまもる人</h3>${listHtml}` : "";
   inviteCode = pendingCode;
   renderInvite();
@@ -2055,6 +2160,18 @@ function fmtEndTime(ts) {
   const d = new Date(ts);
   return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
+/* 円の中: タスク名と「目標N分」はスラッシュでつながず2行に分ける */
+function setTimerTask(task, minutes) {
+  const el = $("timer-task");
+  el.textContent = "";
+  const name = document.createElement("span");
+  name.className = "timer-task-name";
+  name.textContent = task;
+  const goal = document.createElement("span");
+  goal.className = "timer-task-goal";
+  goal.textContent = `目標 ${minutes}分`;
+  el.append(name, goal);
+}
 function renderTimer() {
   if (!currentSession) return;
   const s = currentSession;
@@ -2066,7 +2183,7 @@ function renderTimer() {
   $("timer-text").textContent = remaining > 0 ? fmtClock(remaining) : "00:00";
   $("timer-end").textContent = remaining > 0
     ? `${fmtEndTime(Date.now() + remaining * 1000)} 終了予定` : "";
-  $("timer-task").textContent = `${s.task_name} / 目標 ${s.target_minutes}分`;
+  setTimerTask(s.task_name, s.target_minutes);
   const ring = $("ring-prog");
   ring.style.strokeDashoffset = String(CIRCUMFERENCE * (1 - progress));
   ring.classList.toggle("running", s.status === "running");
@@ -2105,6 +2222,7 @@ function updateWorkingMode() {
   $("account-label").disabled = working;
   $("tabbar").classList.toggle("disabled", working);
   if (working && currentTab !== "timer") { currentTab = "timer"; applyTab(); }
+  syncPairPolling(); // タイマー中・休憩中はペア確認を止める
   requestAnimationFrame(updateScrollLock);
 }
 
@@ -3158,7 +3276,7 @@ $("btn-start").addEventListener("click", async () => {
   $("timer-idle").classList.add("hidden");
   $("timer-active").classList.remove("hidden");
   $("timer-end").textContent = "";
-  $("timer-task").textContent = `${task} / 目標 ${minutes}分`;
+  setTimerTask(task, minutes);
   $("cycle-info").textContent = "";
   $("timer-status").textContent = "スマホを置いてね";
   $("btn-pause").classList.remove("hidden");
@@ -3637,16 +3755,19 @@ async function loadSupervisor() {
     .order("created_at", { ascending: true }).order("id", { ascending: true });
   const pairBox = $("pair-list-supervisor");
   let pairHtml = "";
+  const sigRows = [];
   mainPerformerIds = new Set((pairs || []).filter((p) => p.is_main).map((p) => p.performer_id));
   for (const p of pairs || []) {
     const name = await profileName(p.performer_id);
     const role = await profileRole(p.performer_id);
+    sigRows.push(pairSigRow(p, p.performer_id, name, role));
     const badge = role === "performer"
       ? '<span class="badge good">接続</span>'
       : '<span class="badge warn">休止</span>';
     const mainBadge = p.is_main ? '<span class="badge main">メイン</span> ' : "";
     pairHtml += `<div class="row"><span class="pair-name">${esc(name)}</span><span class="pair-badges">${mainBadge}${badge} <button type="button" class="mini" data-remove-pair="${p.id}" data-name="${esc(name)}">解除</button></span></div>`;
   }
+  pairSignature = pairSigOf(sigRows);
   pairBox.innerHTML = pairHtml ? `<h3 class="pair-head">サボらん人</h3>${pairHtml}` : "";
   attachRemovePairButtons(pairBox);
 
@@ -5807,7 +5928,7 @@ function setupReserveActiveScreen(r) {
   $("timer-break").classList.add("hidden");
   $("timer-active").classList.remove("hidden");
   $("timer-end").textContent = "";
-  $("timer-task").textContent = `${task} / 目標 ${minutes == null ? "?" : minutes}分`;
+  setTimerTask(task, minutes == null ? "?" : minutes);
   $("cycle-info").textContent = "";
   $("timer-status").textContent = "スマホを置いてね";
   $("timer-error").textContent = "";
