@@ -46,7 +46,7 @@ function setSettingsListHidden(hidden) {
     c.classList.toggle("hidden", hidden));
 }
 /* バージョン表示: アプデのたびにここを増やす */
-const APP_VERSION = "1.00.105";
+const APP_VERSION = "1.00.106";
 (function renderSettingsVersion() {
   const el = $("settings-version");
   if (el) el.textContent = `バージョン ${APP_VERSION}`;
@@ -348,17 +348,29 @@ $("btn-premium-restore")?.addEventListener("click", async () => {
     }
   }
 });
-/* 起動時と裏から戻った時に加入状態を取り直す（解約・期限切れ・承認待ち完了の反映） */
-try { refreshPremiumStatus().catch(() => {}); } catch (e) { /* 購入まわりで起動を止めない */ }
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshPremiumStatus().catch(() => {}); });
-(function listenPremiumChanged() {
-  const live = (typeof nativeLive === "function") ? nativeLive() : null;
-  if (live && live.addListener) {
-    live.addListener("premiumChanged", (st) => {
-      if (st && typeof st.active === "boolean") setPremiumState(st.active, st.expiresAt);
-    }).catch(() => {});
-  }
-})();
+/* 加入状態の取得と取引変化の監視は、起動が終わってから遅らせて始める。
+   スクリプト読み込み中にネイティブ部品を呼ぶと、そこで例外や遅延が起きた時に
+   init() まで届かずローディング／真っ白で止まるため（ビルド51・53の不具合）。
+   裏から戻った時の取り直しも、初回が済んでから有効にする。 */
+let premiumWatchStarted = false;
+function startPremiumWatch() {
+  if (premiumWatchStarted) return;
+  premiumWatchStarted = true;
+  try { refreshPremiumStatus().catch(() => {}); } catch (e) { /* 購入まわりで起動を止めない */ }
+  try {
+    const live = (typeof nativeLive === "function") ? nativeLive() : null;
+    if (live && live.addListener) {
+      const p = live.addListener("premiumChanged", (st) => {
+        if (st && typeof st.active === "boolean") setPremiumState(st.active, st.expiresAt);
+      });
+      if (p && p.catch) p.catch(() => {});
+    }
+  } catch (e) { /* 監視できなくても表示と購入は続ける */ }
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && premiumWatchStarted) refreshPremiumStatus().catch(() => {});
+});
+setTimeout(startPremiumWatch, 3000);
 
 /* トークン0の強制ダイアログ（家計簿と同じ形。「あとで」はなし）。
    判定は tokenTick（1秒ごと）と裏から戻った時に行うので、
