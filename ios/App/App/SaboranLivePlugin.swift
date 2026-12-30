@@ -122,6 +122,7 @@ public class SaboranLivePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelega
     // 有料プラン: 承認待ち・更新・解約などの取引変化をJSへ知らせる
     private var premiumUpdatesTask: Task<Void, Never>?
     override public func load() {
+        super.load()
         if #available(iOS 15.0, *) {
             premiumUpdatesTask = Task { [weak self] in
                 for await update in Transaction.updates {
