@@ -28,7 +28,7 @@ function esc(s) {
 }
 
 function showOnly(id) {
-  for (const v of ["view-unconfigured", "view-start", "view-auth", "view-profile", "view-performer", "view-supervisor"]) {
+  for (const v of ["view-unconfigured", "view-offline", "view-start", "view-auth", "view-profile", "view-performer", "view-supervisor"]) {
     $(v).classList.toggle("hidden", v !== id);
   }
   $("account-label").classList.toggle("hidden", !(currentUser && myProfile));
@@ -46,7 +46,7 @@ function setSettingsListHidden(hidden) {
     c.classList.toggle("hidden", hidden));
 }
 /* バージョン表示: アプデのたびにここを増やす */
-const APP_VERSION = "1.00.104";
+const APP_VERSION = "1.00.105";
 (function renderSettingsVersion() {
   const el = $("settings-version");
   if (el) el.textContent = `バージョン ${APP_VERSION}`;
@@ -1158,7 +1158,8 @@ async function init() {
     // 通信が遅い・返らない時でもローディングで止まらないよう、
     // 起動の読み込みには上限を付ける（遅れて返ればそのまま画面が切り替わる）
     const boot = (async () => {
-      const { data } = await sb.auth.getSession();
+      const { data, error: sessionError } = await sb.auth.getSession();
+      if (sessionError) throw sessionError;
       currentUser = data.session ? data.session.user : null;
       sb.auth.onAuthStateChange((_event, session) => {
         currentUser = session ? session.user : null;
@@ -1169,9 +1170,13 @@ async function init() {
     await Promise.race([boot, new Promise((r) => setTimeout(r, 8000))]);
   } catch (e) {
     console.warn("init failed:", e);
-    if (!currentUser) showOnly("view-start");
   } finally {
     document.getElementById("loading")?.classList.add("done");
+    // 読み込みが終わってない・失敗した時に真っ白にしない。
+    // 遅れて読み込めたら refresh() が本来の画面に切り替える
+    const anyShown = ["view-unconfigured", "view-offline", "view-start", "view-auth", "view-profile", "view-performer", "view-supervisor"]
+      .some((id) => { const v = $(id); return v && !v.classList.contains("hidden"); });
+    if (!anyShown) showOnly("view-offline");
   }
   maybeShowOnboarding(inviteAtLoad);
 }
@@ -1188,8 +1193,7 @@ async function refresh() {
     .select("*").eq("id", currentUser.id).maybeSingle();
   if (error) {
     console.error(error);
-    showOnly("view-auth");
-    $("auth-error").textContent = `プロフィールの取得に失敗しました: ${error.message}`;
+    if (!myProfile) showOnly("view-offline");
     return;
   }
   myProfile = data;

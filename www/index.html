@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <meta name="theme-color" content="#fef8ec">
 <meta name="apple-mobile-web-app-title" content="サボらん">
-<link rel="stylesheet" href="style.css?v=20261230b">
+<link rel="stylesheet" href="style.css?v=20261230c">
 </head>
 <body>
 <div id="loading"><img src="icons/icon-192.png" alt=""><div class="loading-spin"></div><p>読み込み中…</p></div>
@@ -25,6 +25,13 @@
       お手本は <code>config.example.js</code>、手順は README.md にあります。
     </p>
   </div>
+
+  <!-- 通信できない時（真っ白にしない） -->
+  <section id="view-offline" class="card hidden">
+    <h2>通信できてないみたい</h2>
+    <p class="muted">ネットにつながってるか確認して、もう一度試してね。</p>
+    <button id="btn-offline-retry" type="button" onclick="location.reload()">もう一度試す</button>
+  </section>
 
   <!-- ログインなしではじめる（新規） -->
   <section id="view-start" class="card hidden">
@@ -691,11 +698,11 @@
 </div>
 <script>
 // 何があってもローディングで止まらないための保険（通常はapp.js側で先に消える）
-setTimeout(function(){var el=document.getElementById("loading");if(el)el.classList.add("done");},10000);
+setTimeout(function(){var el=document.getElementById("loading");if(el)el.classList.add("done");var vs=["view-unconfigured","view-offline","view-start","view-auth","view-profile","view-performer","view-supervisor"];var shown=vs.some(function(id){var v=document.getElementById(id);return v&&!v.classList.contains("hidden");});if(!shown){var o=document.getElementById("view-offline");if(o)o.classList.remove("hidden");}},10000);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <!-- config.js が無い場合は読み込みエラーになるだけ（画面は真っ白にしない） -->
 <script src="config.js?v=20261207a"></script>
-<script src="app.js?v=20261230b"></script>
+<script src="app.js?v=20261230c"></script>
 </body>
 </html>
