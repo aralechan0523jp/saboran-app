@@ -46,7 +46,7 @@ function setSettingsListHidden(hidden) {
     c.classList.toggle("hidden", hidden));
 }
 /* バージョン表示: アプデのたびにここを増やす */
-const APP_VERSION = "1.00.113";
+const APP_VERSION = "1.00.114";
 (function renderSettingsVersion() {
   const el = $("settings-version");
   if (el) el.textContent = `バージョン ${APP_VERSION}`;
@@ -79,6 +79,15 @@ function authErrorJa(error) {
     if (m) return typeof text === "function" ? text(m) : text;
   }
   return "うまくいかなかったみたい。もう一度試してね。";
+}
+
+/* サーバーの警告文を分かりやすい日本語に差し替える */
+function timerErrorJa(error) {
+  const msg = String((error && error.message) || error || "");
+  if (msg.includes("ハートビートの記録が不足")) {
+    return "タイマーを開いていた時間が短すぎて、この回は完了することはできません";
+  }
+  return msg;
 }
 
 /* ---------- トークン（試作） ----------
@@ -2797,8 +2806,8 @@ async function syncReservationNotifications(requestPermission=false){
       const at=new Date(r.at).getTime(); if(!Number.isFinite(at)) continue;
       const task=(r.settings&&r.settings.task)||"タイマー";
       const beforeMs=v.reserveBeforeMinutes*60000;
-      if(beforeMs>0&&at-beforeMs>now+1000) items.push({id:`saboran-reserve-${r.id}-before`,at:at-beforeMs,title:"もうすぐ予約の時間だよ",body:`「${task}」は${v.reserveBeforeMinutes}分後に始まるよ。スマホを置いてね`});
-      if(v.reserveStart&&at>now+1000) items.push({id:`saboran-reserve-${r.id}-start`,at,title:"予約の時間だよ",body:`「${task}」を始めよう。スマホを置いてね`});
+      if(beforeMs>0&&at-beforeMs>now+1000) items.push({id:`saboran-reserve-${r.id}-before`,at:at-beforeMs,title:"もうすぐ予約の時間だよ",body:`「${task}」は${v.reserveBeforeMinutes}分後に始まるよ。アプリ開いてタイマーの準備をしてね`});
+      if(v.reserveStart&&at>now+1000) items.push({id:`saboran-reserve-${r.id}-start`,at,title:"予約の時間だよ",body:`アプリを開いて「${task}」を始めよう。`});
     }
   }
   if(seq!==reserveNotifySyncSeq) return;
@@ -3313,7 +3322,7 @@ $("btn-pause").addEventListener("click", async () => {
   const { error } = await sb.rpc("pause_session", {
     p_session_id: currentSession.id, p_reason: reason,
   });
-  if (error) { $("timer-error").textContent = error.message; return; }
+  if (error) { $("timer-error").textContent = timerErrorJa(error); return; }
   await releaseWakeLock();
   await refetchSession();
 });
@@ -3321,7 +3330,7 @@ $("btn-pause").addEventListener("click", async () => {
 $("btn-resume").addEventListener("click", async () => {
   if (!currentSession) return;
   const { error } = await sb.rpc("resume_session", { p_session_id: currentSession.id });
-  if (error) { $("timer-error").textContent = error.message; return; }
+  if (error) { $("timer-error").textContent = timerErrorJa(error); return; }
   await refetchSession();
   await requestWakeLock();
   sendHeartbeat();
@@ -3363,7 +3372,7 @@ $("btn-finish").addEventListener("click", async () => {
   $("timer-error").textContent = "";
   const finishedSessionId = currentSession.id;
   const { error } = await sb.rpc("finish_session", { p_session_id: currentSession.id });
-  if (error) { $("timer-error").textContent = error.message; return; }
+  if (error) { $("timer-error").textContent = timerErrorJa(error); return; }
   await releaseWakeLock();
   stopFlash();
   setCurrentSession(null);
@@ -3398,7 +3407,7 @@ $("btn-abandon").addEventListener("click", async () => {
   if (!currentSession) return;
   if (!window.confirm("この回を中断しますか？記録は残りますが実績にはなりません。")) return;
   const { error } = await sb.rpc("abandon_session", { p_session_id: currentSession.id });
-  if (error) { $("timer-error").textContent = error.message; return; }
+  if (error) { $("timer-error").textContent = timerErrorJa(error); return; }
   await releaseWakeLock();
   stopFlash();
   saveCycle(null);
