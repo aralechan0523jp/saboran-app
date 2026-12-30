@@ -1453,7 +1453,8 @@ body.dark .permission-note { color: #9ca3af; }
 .modal-btns .permission-ok { font-weight: 700; }
 
 /* ヘルプ（設定ドロワーのサブ画面） */
-#help-card .set-row:first-of-type{margin-top:0}
+#btn-help-guide{margin-top:0}
+#help-card .contact-row{margin-top:8px}
 .help-faq-title{font-size:15px;margin:18px 0 2px}
 .help-faq{margin-top:8px;padding:0 14px;background:#fff;color:#111;border:1px solid #e5e7eb;border-radius:12px}
 .help-faq summary{padding:14px 0;font-size:14px;cursor:pointer;list-style:none}
@@ -1690,3 +1691,67 @@ body.working .timer-card:has(#break-status:not(:empty)) #break-status { min-heig
 @media (orientation: landscape) and (min-width: 900px) {
   #break-label { font-size: 20px; }
 }
+
+/* 登録ページ: メインのみまもり説明（ペア一覧の下、0人でも表示） */
+.main-note {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--theme-pale-border);
+}
+.main-note h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--theme-text);
+}
+.main-note p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: #6b7280;
+}
+.main-note .main-note-band {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--theme-pale);
+  color: var(--theme-text);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+body.dark .main-note { border-top-color: #333; }
+body.dark .main-note h3 { color: var(--theme-bright); }
+body.dark .main-note p { color: #9ca3af; }
+body.dark .main-note .main-note-band {
+  background: rgba(var(--theme-rgb), .18);
+  color: color-mix(in srgb, var(--theme-bright) 55%, #fff 45%);
+}
+
+/* 有料プラン購入画面 */
+.premium-overlay{position:fixed;inset:0;z-index:240;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:20px}
+.premium-overlay.hidden{display:none}
+.premium-card{position:relative;background:#fff;color:#111827;border-radius:20px;padding:28px 24px 20px;width:100%;max-width:340px;max-height:92vh;overflow-y:auto;text-align:center;box-sizing:border-box}
+body.dark .premium-card{background:#1f2937;color:#f9fafb}
+.premium-close{position:absolute;top:8px;right:12px;background:none;border:none;font-size:24px;line-height:1;color:#9ca3af;padding:6px;box-shadow:none}
+.premium-icon{width:72px;height:72px;border-radius:18px}
+.premium-title{margin:12px 0 2px;font-size:22px}
+.premium-period{margin:0;color:#6b7280;font-size:13px}
+body.dark .premium-period{color:#9ca3af}
+.premium-price{margin:14px 0 4px;font-size:34px;font-weight:800;color:var(--theme-text)}
+body.dark .premium-price{color:var(--theme-bright)}
+.premium-points{list-style:none;margin:14px 0;padding:14px 16px;background:var(--theme-pale);border-radius:14px;text-align:left;font-size:15px}
+body.dark .premium-points{background:rgba(var(--theme-tint-rgb),.22)}
+.premium-points li{margin:4px 0}
+.premium-points li::before{content:"🌵 "}
+.premium-note{margin:0 0 10px;font-size:13px;color:#6b7280}
+body.dark .premium-note{color:#9ca3af}
+.premium-note.hidden{display:none}
+.premium-buy{width:100%;padding:14px;border:none;border-radius:14px;background:var(--theme);color:var(--theme-on);font-size:16px;font-weight:700;box-shadow:none}
+.premium-buy:disabled{opacity:.45}
+.premium-restore{width:100%;margin-top:8px;padding:10px;border:none;background:none;color:var(--theme-text);font-size:14px;box-shadow:none}
+body.dark .premium-restore{color:var(--theme-bright)}
+.premium-restore:disabled{opacity:.45}
+.premium-links{margin:8px 0 0;font-size:12px;color:#9ca3af}
+.premium-links a{color:#6b7280}
+body.dark .premium-links a{color:#9ca3af}
+.premium-fine{margin:10px 0 0;font-size:11px;line-height:1.6;color:#9ca3af;text-align:left}

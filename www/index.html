@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <meta name="theme-color" content="#fef8ec">
 <meta name="apple-mobile-web-app-title" content="サボらん">
-<link rel="stylesheet" href="style.css?v=20261229h">
+<link rel="stylesheet" href="style.css?v=20261230a">
 </head>
 <body>
 <div id="loading"><img src="icons/icon-192.png" alt=""><div class="loading-spin"></div><p>読み込み中…</p></div>
@@ -277,6 +277,11 @@
         <button id="btn-invite-link" type="button" class="secondary">招待リンクを送る</button>
         <code id="invite-code" class="invite"></code>
         <div id="pair-list-performer"></div>
+        <div class="main-note">
+          <h3>メインのみまもりについて</h3>
+          <p>最初にペアになった人が自動でメインになるよ。メインの評価設定が履歴に反映され、記録を削除できるのはメインだけだよ。</p>
+          <p class="main-note-band">名前を長押しでメインを切り替えられるよ</p>
+        </div>
       </div>
     </div>
   </section>
@@ -317,6 +322,11 @@
         <p id="join-ok" class="ok"></p>
         <button id="btn-join" type="button">このコードでつなぐ</button>
         <div id="pair-list-supervisor"></div>
+        <div class="main-note">
+          <h3>メインのみまもりについて</h3>
+          <p>最初にペアになったみまもりが自動でメインになるよ。メインの評価設定がサボらんの履歴に反映され、記録を削除できるのはメインだけだよ。</p>
+          <p class="main-note-band">メインの切り替えは、サボらん側で名前を長押ししてね</p>
+        </div>
       </div>
     </div>
   </section>
@@ -504,7 +514,7 @@
         <div id="token-bar" class="token-bar" role="progressbar" aria-label="トークン残量" aria-valuemin="0" aria-valuemax="50000" aria-valuenow="3000"><i id="token-bar-fill"></i></div>
         <div class="token-actions">
           <button type="button" id="btn-token-ad" class="token-ad-btn">広告を見てチャージ</button>
-          <button type="button" id="btn-token-plan" class="token-plan-btn">有料プラン（近日開放）</button>
+          <button type="button" id="btn-token-plan" class="token-plan-btn">有料プラン</button>
         </div>
       </div>
       <button type="button" id="btn-notify-edit" class="set-row hidden"><span>通知設定</span><span class="set-note" id="notify-note">開始・離脱 ›</span></button>
@@ -567,7 +577,7 @@
       <button type="button" id="btn-help-guide" class="set-row"><span>使い方を見る</span><span class="set-note">4ページ ›</span></button>
       <h3 class="help-faq-title">よくある質問</h3>
       <details class="help-faq"><summary>ペアはどう組む？</summary><p>サボらんが「登録」タブから招待リンクを送るか、招待コードを出してね。みまもりがリンクを開くか、コードを入力するとペアになるよ。</p></details>
-      <details class="help-faq"><summary>離脱になるのはいつ？</summary><p>タイマー中にホーム画面や他のアプリを開くと「離脱中」になるよ。休憩中はならないよ。スマホを置いたまま席を離れても検知されないよ。</p></details>
+      <details class="help-faq"><summary>離脱になるのはいつ？</summary><p>タイマー中にホーム画面や他のアプリを開くと「離脱中」になるよ。</p></details>
       <details class="help-faq"><summary>通知が来ないときは？</summary><p>予約のお知らせは、設定の「通知設定」とiPhoneの設定で通知が許可されているか確認してね。アプリを開いている間は出ないよ。みまもりへのお知らせは準備中だよ。</p></details>
       <details class="help-faq"><summary>トークンってなに？</summary><p>アプリを表示している間に少しずつ減るよ。タイマー中と休憩中は減らないよ。広告を見るとチャージできるよ。</p></details>
       <details class="help-faq"><summary>キャンセル不可の予約は消せる？</summary><p>サボらんは消せないよ。みまもりは編集や削除ができるよ。</p></details>
@@ -664,6 +674,24 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <!-- config.js が無い場合は読み込みエラーになるだけ（画面は真っ白にしない） -->
 <script src="config.js?v=20261207a"></script>
-<script src="app.js?v=20261229h"></script>
+<script src="app.js?v=20261230a"></script>
+<div id="premium-overlay" class="premium-overlay hidden" role="dialog" aria-modal="true" aria-label="有料プラン">
+  <div class="premium-card">
+    <button type="button" id="btn-premium-close" class="premium-close" aria-label="閉じる">×</button>
+    <img class="premium-icon" src="icons/icon-192.png" alt="">
+    <h2 class="premium-title">有料プラン</h2>
+    <p class="premium-period">1か月ごとの自動更新</p>
+    <p class="premium-price"><span id="premium-price">月260円</span></p>
+    <ul class="premium-points">
+      <li>トークンが減らなくなるよ</li>
+      <li>広告を見なくても使えるよ</li>
+    </ul>
+    <p id="premium-note" class="premium-note hidden"></p>
+    <button type="button" id="btn-premium-buy" class="premium-buy">有料プランに加入する</button>
+    <button type="button" id="btn-premium-restore" class="premium-restore">購入を復元</button>
+    <p class="premium-links"><a href="privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a><span>・</span><a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/" target="_blank" rel="noopener">利用規約</a></p>
+    <p class="premium-fine">期間が終わる24時間前までに解約しないと、自動で更新されて請求されるよ。解約はiPhoneの設定のサブスクリプションからできるよ。</p>
+  </div>
+</div>
 </body>
 </html>

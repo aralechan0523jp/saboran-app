@@ -46,7 +46,7 @@ function setSettingsListHidden(hidden) {
     c.classList.toggle("hidden", hidden));
 }
 /* バージョン表示: アプデのたびにここを増やす */
-const APP_VERSION = "1.00.99";
+const APP_VERSION = "1.00.103";
 (function renderSettingsVersion() {
   const el = $("settings-version");
   if (el) el.textContent = `バージョン ${APP_VERSION}`;
@@ -59,7 +59,7 @@ const APP_VERSION = "1.00.99";
    以外は1秒で1ポイント減る。みまもり側も減る。
    閉じている間・裏に回っている間は減らない（1秒未満の端数は持ち越し）。
    勝手な回復はなし。回復は「広告を見てチャージ」+600=+12%（10分ぶん）。
-   0になったら強制ダイアログ（広告を見る／有料プラン（近日開放）、「あとで」はなし）。
+   0になったら強制ダイアログ（広告を見る／有料プラン、「あとで」はなし）。有料プラン加入中は減らない。
    ただしサボらん中・休憩中・カウントダウン・予約準備中と、ログイン前・初回案内中は出さない。
    保存は localStorage "mimamoru-tokens" に JSON
    { v:2, value, carryMs, updatedAt }。旧100制（vなし）は100倍して移行。 */
@@ -101,6 +101,24 @@ function saveTokenState() {
   tokenLastSave = tokenState.updatedAt;
   try { localStorage.setItem("mimamoru-tokens", JSON.stringify(tokenState)); } catch (e) { /* 保存できなくても表示は続ける */ }
 }
+/* 有料プラン（月260円・買った人だけに効く）。加入中はトークンが減らない。
+   状態はStoreKit（ネイティブ）が正で、ここは表示と減算停止用の控え。
+   web版では購入できず、控えがあっても有効にしない。 */
+const PREMIUM_PRODUCT_ID = "jp.odimai.saboran.premium.monthly";
+let premiumState = { active: false, expiresAt: 0 };
+try {
+  const raw = localStorage.getItem("mimamoru-premium");
+  if (raw) { const parsed = JSON.parse(raw); if (parsed && typeof parsed === "object") premiumState = { active: !!parsed.active, expiresAt: Number(parsed.expiresAt) || 0 }; }
+} catch (e) { /* 控えが読めなければ未加入として扱う */ }
+function isPremium() {
+  return isNativeApp() && premiumState.active && (!premiumState.expiresAt || premiumState.expiresAt > Date.now());
+}
+function setPremiumState(active, expiresAt) {
+  premiumState = { active: !!active, expiresAt: Number(expiresAt) || 0 };
+  try { localStorage.setItem("mimamoru-premium", JSON.stringify(premiumState)); } catch (e) { /* 保存できなくても表示は続ける */ }
+  renderTokens();
+  if (isPremium()) closeTokenZeroDialog();
+}
 function renderTokens() {
   const count = $("token-count");
   const bar = $("token-bar");
@@ -109,7 +127,9 @@ function renderTokens() {
   if (bar) bar.setAttribute("aria-valuenow", String(tokenState.value));
   if (fill) fill.style.width = `${Math.min(100, (tokenState.value / TOKEN_BASE) * 100)}%`;
   const adBtn = $("btn-token-ad");
-  if (adBtn) adBtn.disabled = tokenState.value >= TOKEN_MAX;
+  if (adBtn) adBtn.disabled = tokenState.value >= TOKEN_MAX || isPremium();
+  const planBtn = $("btn-token-plan");
+  if (planBtn) planBtn.textContent = isPremium() ? "有料プラン加入中" : "有料プラン";
 }
 /* countTime を省略すると「表示中かつタイマー使用時でない」ときだけ減らす。
    裏に回る瞬間（visibilitychange）は直前まで表示していたので true を渡す。 */
@@ -121,7 +141,7 @@ function tokenTick(now, countTime) {
   let changed = false;
   // ログイン前はトークンの概念がないので減らさない（ログイン後に「?」で案内を見直す時は減る）
   const tokenActive = !!currentUser && !!myProfile;
-  const counting = tokenActive && !adWatching && ((countTime !== undefined)
+  const counting = tokenActive && !adWatching && !isPremium() && ((countTime !== undefined)
     ? countTime
     : (!document.hidden && !document.body.classList.contains("working")));
   if (counting && elapsed > 0) {
@@ -226,7 +246,119 @@ async function watchAdAndCharge() {
   }
 }
 $("btn-token-ad")?.addEventListener("click", watchAdAndCharge);
-$("btn-token-plan")?.addEventListener("click", () => showToast("準備中"));
+/* 有料プラン購入画面。価格と加入状態はStoreKitから取る。
+   取れない時は月260円と表示したまま購入ボタンを止める（安全側）。 */
+let premiumBusy = false;
+function renderPremiumScreen(priceText, note) {
+  const price = $("premium-price");
+  if (price && priceText) price.textContent = priceText;
+  const noteEl = $("premium-note");
+  if (noteEl) { noteEl.textContent = note || ""; noteEl.classList.toggle("hidden", !note); }
+  const buy = $("btn-premium-buy");
+  if (buy) {
+    buy.disabled = premiumBusy || isPremium() || !priceText;
+    buy.textContent = isPremium() ? "加入中だよ" : (premiumBusy ? "処理中…" : "有料プランに加入する");
+  }
+  const restore = $("btn-premium-restore");
+  if (restore) restore.disabled = premiumBusy || !isNativeApp();
+}
+async function refreshPremiumStatus() {
+  const live = (typeof nativeLive === "function") ? nativeLive() : null;
+  if (!live || !live.getPremiumStatus) return null;
+  try {
+    const st = await live.getPremiumStatus();
+    if (st && typeof st.active === "boolean") setPremiumState(st.active, st.expiresAt);
+    return st;
+  } catch (e) { return null; }
+}
+async function openPremiumScreen() {
+  const overlay = $("premium-overlay");
+  if (!overlay) return;
+  overlay.classList.remove("hidden");
+  if (!isNativeApp()) {
+    renderPremiumScreen(null, "有料プランはアプリ版で加入できるよ");
+    return;
+  }
+  renderPremiumScreen(null, "読み込み中…");
+  const live = (typeof nativeLive === "function") ? nativeLive() : null;
+  let priceText = null;
+  if (live && live.getPremiumProduct) {
+    try {
+      const product = await live.getPremiumProduct();
+      if (product && product.displayPrice) priceText = `月${product.displayPrice}`;
+      if (product && typeof product.active === "boolean") setPremiumState(product.active, product.expiresAt);
+    } catch (e) { /* 価格が取れなければ購入は止めたまま */ }
+  }
+  if (overlay.classList.contains("hidden")) return;
+  renderPremiumScreen(priceText, priceText ? "" : "今は購入画面を読み込めないよ。少し待ってからもう一度開いてね");
+}
+function closePremiumScreen() { $("premium-overlay")?.classList.add("hidden"); }
+$("btn-token-plan")?.addEventListener("click", openPremiumScreen);
+$("btn-premium-close")?.addEventListener("click", closePremiumScreen);
+$("premium-overlay")?.addEventListener("click", (e) => { if (e.target === e.currentTarget) closePremiumScreen(); });
+$("btn-premium-buy")?.addEventListener("click", async () => {
+  if (premiumBusy || isPremium()) return;
+  const live = (typeof nativeLive === "function") ? nativeLive() : null;
+  if (!live || !live.purchasePremium) { showToast("今は購入できないよ"); return; }
+  premiumBusy = true;
+  renderPremiumScreen($("premium-price")?.textContent || null, "");
+  try {
+    const result = await live.purchasePremium();
+    if (result && result.active) {
+      setPremiumState(true, result.expiresAt);
+      showToast("有料プランに加入したよ");
+      closePremiumScreen();
+    } else if (result && result.cancelled) {
+      showToast("購入をやめたよ");
+    } else if (result && result.pending) {
+      showToast("承認待ちだよ。終わったら自動で反映されるよ");
+    } else {
+      showToast("購入できなかったよ");
+    }
+  } catch (e) {
+    showToast("購入できなかったよ");
+  } finally {
+    premiumBusy = false;
+    if (!$("premium-overlay")?.classList.contains("hidden")) {
+      renderPremiumScreen($("premium-price")?.textContent || null, "");
+    }
+  }
+});
+$("btn-premium-restore")?.addEventListener("click", async () => {
+  if (premiumBusy) return;
+  const live = (typeof nativeLive === "function") ? nativeLive() : null;
+  if (!live || !live.restorePremium) { showToast("今は復元できないよ"); return; }
+  premiumBusy = true;
+  renderPremiumScreen($("premium-price")?.textContent || null, "");
+  try {
+    const result = await live.restorePremium();
+    if (result && result.active) {
+      setPremiumState(true, result.expiresAt);
+      showToast("購入を復元したよ");
+      closePremiumScreen();
+    } else {
+      showToast("復元できる購入がなかったよ");
+    }
+  } catch (e) {
+    showToast("復元できなかったよ");
+  } finally {
+    premiumBusy = false;
+    if (!$("premium-overlay")?.classList.contains("hidden")) {
+      renderPremiumScreen($("premium-price")?.textContent || null, "");
+    }
+  }
+});
+/* 起動時と裏から戻った時に加入状態を取り直す（解約・期限切れ・承認待ち完了の反映） */
+refreshPremiumStatus();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshPremiumStatus(); });
+(function listenPremiumChanged() {
+  const live = (typeof nativeLive === "function") ? nativeLive() : null;
+  if (live && live.addListener) {
+    live.addListener("premiumChanged", (st) => {
+      if (st && typeof st.active === "boolean") setPremiumState(st.active, st.expiresAt);
+    }).catch(() => {});
+  }
+})();
 
 /* トークン0の強制ダイアログ（家計簿と同じ形。「あとで」はなし）。
    判定は tokenTick（1秒ごと）と裏から戻った時に行うので、
@@ -256,7 +388,7 @@ function closeTokenZeroDialog() {
   if (tokenZeroOverlay) { tokenZeroOverlay.remove(); tokenZeroOverlay = null; }
 }
 function maybeShowTokenZeroDialog() {
-  if (tokenState.value > 0 || tokenZeroBlocked()) {
+  if (tokenState.value > 0 || isPremium() || tokenZeroBlocked()) {
     // 回復した／作業中に入った等で条件が変わったら、開いていても閉じる
     closeTokenZeroDialog();
     return;
@@ -268,7 +400,7 @@ function maybeShowTokenZeroDialog() {
     <div class="modal-box" role="alertdialog" aria-modal="true">
       <p class="modal-title">トークンがなくなりました。広告を見るとトークンが回復します</p>
       <div class="modal-btns">
-        <button type="button" class="modal-cancel">有料プラン（近日開放）</button>
+        <button type="button" class="modal-cancel">有料プラン</button>
         <button type="button" class="modal-ok">広告を見る</button>
       </div>
     </div>`;
@@ -276,7 +408,7 @@ function maybeShowTokenZeroDialog() {
     if (await watchAdAndCharge()) closeTokenZeroDialog();
   });
   overlay.querySelector(".modal-cancel").addEventListener("click", () => {
-    showToast("準備中"); // 有料は近日公開なのでダイアログはそのまま
+    openPremiumScreen(); // 加入できたらダイアログも閉じる（setPremiumState）
   });
   // 背景タップ・Escapeでは閉じない（強制）
   document.body.appendChild(overlay);
@@ -334,6 +466,7 @@ $("btn-settings-close").addEventListener("click", () => closeSettingsDrawer(fals
 $("settings-backdrop").addEventListener("click", () => closeSettingsDrawer(false));
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
+  if (!$("premium-overlay")?.classList.contains("hidden")) { closePremiumScreen(); return; }
   if (tokenZeroOverlay) return; // トークン0ダイアログはEscapeでも閉じない
   if (!$("onboarding").classList.contains("hidden")) { closeOnboarding(); return; }
   if (document.body.classList.contains("drawer-open")) closeSettingsDrawer(false);
