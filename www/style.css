@@ -1187,6 +1187,9 @@ body.dark .token-count{color:#9ca3af}
 .token-actions button{width:100%;margin-top:0;padding:10px;border-radius:12px;font-size:14px;cursor:pointer}
 .token-ad-btn{background:var(--theme);color:var(--theme-on);border:none;box-shadow:none}
 .token-plan-btn{background:transparent;color:var(--theme-text);border:1px solid var(--theme-border);box-shadow:none}
+/* 有料プラン加入中: トークン見出し・%・バー・広告ボタンを隠す */
+.token-box.premium .token-head,.token-box.premium .token-bar,.token-box.premium #btn-token-ad{display:none}
+.token-box.premium .token-actions{margin-top:0}
 body.dark .token-plan-btn{background:transparent;color:var(--theme-bright);border:1px solid var(--theme-border)}
 
 /* 予約開始時刻UI: 日付チップ＋ミニカレンダー＋大きな時刻 */

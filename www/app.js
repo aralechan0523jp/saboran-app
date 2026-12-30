@@ -46,7 +46,7 @@ function setSettingsListHidden(hidden) {
     c.classList.toggle("hidden", hidden));
 }
 /* バージョン表示: アプデのたびにここを増やす */
-const APP_VERSION = "1.00.106";
+const APP_VERSION = "1.00.107";
 (function renderSettingsVersion() {
   const el = $("settings-version");
   if (el) el.textContent = `バージョン ${APP_VERSION}`;
@@ -130,6 +130,10 @@ function renderTokens() {
   if (adBtn) adBtn.disabled = tokenState.value >= TOKEN_MAX || isPremium();
   const planBtn = $("btn-token-plan");
   if (planBtn) planBtn.textContent = isPremium() ? "有料プラン加入中" : "有料プラン";
+  // 加入中はトークン見出し・%・バー・広告ボタンを隠し、加入中ボタンだけ残す
+  // （残量は保存されたまま。やめたらその残量から再開する）
+  const tokenBox = document.querySelector(".token-box");
+  if (tokenBox) tokenBox.classList.toggle("premium", isPremium());
 }
 /* countTime を省略すると「表示中かつタイマー使用時でない」ときだけ減らす。
    裏に回る瞬間（visibilitychange）は直前まで表示していたので true を渡す。 */
