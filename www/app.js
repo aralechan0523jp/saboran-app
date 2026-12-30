@@ -46,7 +46,7 @@ function setSettingsListHidden(hidden) {
     c.classList.toggle("hidden", hidden));
 }
 /* バージョン表示: アプデのたびにここを増やす */
-const APP_VERSION = "1.00.103";
+const APP_VERSION = "1.00.104";
 (function renderSettingsVersion() {
   const el = $("settings-version");
   if (el) el.textContent = `バージョン ${APP_VERSION}`;
@@ -266,7 +266,7 @@ async function refreshPremiumStatus() {
   const live = (typeof nativeLive === "function") ? nativeLive() : null;
   if (!live || !live.getPremiumStatus) return null;
   try {
-    const st = await live.getPremiumStatus();
+    const st = await Promise.race([live.getPremiumStatus(), new Promise((r) => setTimeout(() => r(null), 5000))]);
     if (st && typeof st.active === "boolean") setPremiumState(st.active, st.expiresAt);
     return st;
   } catch (e) { return null; }
@@ -349,8 +349,8 @@ $("btn-premium-restore")?.addEventListener("click", async () => {
   }
 });
 /* 起動時と裏から戻った時に加入状態を取り直す（解約・期限切れ・承認待ち完了の反映） */
-refreshPremiumStatus();
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshPremiumStatus(); });
+try { refreshPremiumStatus().catch(() => {}); } catch (e) { /* 購入まわりで起動を止めない */ }
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshPremiumStatus().catch(() => {}); });
 (function listenPremiumChanged() {
   const live = (typeof nativeLive === "function") ? nativeLive() : null;
   if (live && live.addListener) {
@@ -1145,24 +1145,34 @@ function isConfigured() {
 })();
 
 async function init() {
-  if (!isConfigured()) {
-    showOnly("view-unconfigured");
-    return;
-  }
-  sb = window.supabase.createClient(
-    window.POMODORO_CONFIG.SUPABASE_URL,
-    window.POMODORO_CONFIG.SUPABASE_ANON_KEY
-  );
-
   const inviteAtLoad = !!sessionStorage.getItem("mimamoru-invite");
-  const { data } = await sb.auth.getSession();
-  currentUser = data.session ? data.session.user : null;
-  sb.auth.onAuthStateChange((_event, session) => {
-    currentUser = session ? session.user : null;
-    refresh();
-  });
-  await refresh();
-  document.getElementById("loading")?.classList.add("done");
+  try {
+    if (!isConfigured() || !window.supabase) {
+      showOnly("view-unconfigured");
+      return;
+    }
+    sb = window.supabase.createClient(
+      window.POMODORO_CONFIG.SUPABASE_URL,
+      window.POMODORO_CONFIG.SUPABASE_ANON_KEY
+    );
+    // 通信が遅い・返らない時でもローディングで止まらないよう、
+    // 起動の読み込みには上限を付ける（遅れて返ればそのまま画面が切り替わる）
+    const boot = (async () => {
+      const { data } = await sb.auth.getSession();
+      currentUser = data.session ? data.session.user : null;
+      sb.auth.onAuthStateChange((_event, session) => {
+        currentUser = session ? session.user : null;
+        refresh();
+      });
+      await refresh();
+    })();
+    await Promise.race([boot, new Promise((r) => setTimeout(r, 8000))]);
+  } catch (e) {
+    console.warn("init failed:", e);
+    if (!currentUser) showOnly("view-start");
+  } finally {
+    document.getElementById("loading")?.classList.add("done");
+  }
   maybeShowOnboarding(inviteAtLoad);
 }
 
