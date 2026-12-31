@@ -46,7 +46,7 @@ function setSettingsListHidden(hidden) {
     c.classList.toggle("hidden", hidden));
 }
 /* バージョン表示: アプデのたびにここを増やす */
-const APP_VERSION = "1.00.118";
+const APP_VERSION = "1.00.119";
 (function renderSettingsVersion() {
   const el = $("settings-version");
   if (el) el.textContent = `バージョン ${APP_VERSION}`;
@@ -81,13 +81,10 @@ function authErrorJa(error) {
   return "うまくいかなかったみたい。もう一度試してね。";
 }
 
-/* サーバーの警告文を分かりやすい日本語に差し替える */
+/* サーバーのエラー文をそのまま出す。
+   ハートビート不足でも完了できるので、その警告文はもう出ない（2026-12-31決定） */
 function timerErrorJa(error) {
-  const msg = String((error && error.message) || error || "");
-  if (msg.includes("ハートビートの記録が不足")) {
-    return "タイマーを開いていた時間が短すぎて、この回は完了することはできません";
-  }
-  return msg;
+  return String((error && error.message) || error || "");
 }
 
 /* ---------- トークン（試作） ----------
@@ -2385,7 +2382,7 @@ function setCurrentSession(s) {
   currentSession = s;
   if (!s) resetLeaveDisplay(null);
   else if (leaveDisplay.sessionId !== s.id) { resetLeaveDisplay(s.id); restoreLeaveDisplay(s.id); }
-  // 前の回の警告文（ハートビート不足など）が新しい回に残らないように消す
+  // 前の回のエラー文が新しい回に残らないように消す
   $("timer-error").textContent = "";
   $("timer-idle").classList.toggle("hidden", !!s);
   $("timer-active").classList.toggle("hidden", !s);
