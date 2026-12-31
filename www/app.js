@@ -46,7 +46,7 @@ function setSettingsListHidden(hidden) {
     c.classList.toggle("hidden", hidden));
 }
 /* バージョン表示: アプデのたびにここを増やす */
-const APP_VERSION = "1.00.114";
+const APP_VERSION = "1.00.115";
 (function renderSettingsVersion() {
   const el = $("settings-version");
   if (el) el.textContent = `バージョン ${APP_VERSION}`;
@@ -743,6 +743,7 @@ const TAB_ICON_LIVE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor
 
 function applyTab() {
   if (!myProfile) return;
+  $("view-offline").classList.add("hidden"); // 読み込み済みなら通信カードは出さない
   applyThemeColor();
   const performer = myProfile.role === "performer";
   document.body.classList.toggle("role-sup", !performer);
@@ -1299,7 +1300,7 @@ async function init() {
     document.getElementById("loading")?.classList.add("done");
     // 読み込みが終わってない・失敗した時に真っ白にしない。
     // 遅れて読み込めたら refresh() が本来の画面に切り替える
-    const anyShown = ["view-unconfigured", "view-offline", "view-start", "view-auth", "view-profile", "view-performer", "view-supervisor"]
+    const anyShown = ["view-unconfigured", "view-offline", "view-start", "view-auth", "view-profile", "view-performer", "view-supervisor", "view-motibe", "view-reserve"]
       .some((id) => { const v = $(id); return v && !v.classList.contains("hidden"); });
     if (!anyShown) showOnly("view-offline");
   }

@@ -698,11 +698,11 @@
 </div>
 <script>
 // 何があってもローディングで止まらないための保険（通常はapp.js側で先に消える）
-setTimeout(function(){var el=document.getElementById("loading");if(el)el.classList.add("done");var vs=["view-unconfigured","view-offline","view-start","view-auth","view-profile","view-performer","view-supervisor"];var shown=vs.some(function(id){var v=document.getElementById(id);return v&&!v.classList.contains("hidden");});if(!shown){var o=document.getElementById("view-offline");if(o)o.classList.remove("hidden");}},10000);
+setTimeout(function(){var el=document.getElementById("loading");if(el)el.classList.add("done");var vs=["view-unconfigured","view-offline","view-start","view-auth","view-profile","view-performer","view-supervisor","view-motibe","view-reserve"];var shown=vs.some(function(id){var v=document.getElementById(id);return v&&!v.classList.contains("hidden");});if(!shown){var o=document.getElementById("view-offline");if(o)o.classList.remove("hidden");}},10000);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <!-- config.js が無い場合は読み込みエラーになるだけ（画面は真っ白にしない） -->
 <script src="config.js?v=20261207a"></script>
-<script src="app.js?v=20261231b"></script>
+<script src="app.js?v=20261231c"></script>
 </body>
 </html>
