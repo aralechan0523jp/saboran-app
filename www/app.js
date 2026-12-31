@@ -46,7 +46,7 @@ function setSettingsListHidden(hidden) {
     c.classList.toggle("hidden", hidden));
 }
 /* バージョン表示: アプデのたびにここを増やす */
-const APP_VERSION = "1.00.119";
+const APP_VERSION = "1.00.120";
 (function renderSettingsVersion() {
   const el = $("settings-version");
   if (el) el.textContent = `バージョン ${APP_VERSION}`;
@@ -217,7 +217,7 @@ window.addEventListener("pagehide", () => {
 });
 /* 広告チャージ: アプリ版はAdMobリワードを最後まで見た時だけ+600。
    web版は実際の広告がないので押すと+600（仮）。有料は準備中トースト */
-const ADMOB_REWARD_UNIT_ID = "ca-app-pub-3940256099942544/1712485313";
+const ADMOB_REWARD_UNIT_ID = "ca-app-pub-2730936218969824/4122968326";
 let adMobReady = null;
 var adWatching = false;
 function chargeTokens() {
@@ -245,6 +245,13 @@ async function watchAdAndCharge() {
   try {
     if (!adMobReady) {
       adMobReady = (async () => {
+        try {
+          // ATT: 最初の広告チャージで一度だけ許可を求める（案B）
+          const att = await admob.trackingAuthorizationStatus();
+          if (att && att.status === "notDetermined") {
+            await admob.requestTrackingAuthorization();
+          }
+        } catch (e) { /* ATTに失敗しても広告は試す */ }
         try {
           const consent = await admob.requestConsentInfo();
           if (consent && consent.isConsentFormAvailable && consent.status === "REQUIRED") {
