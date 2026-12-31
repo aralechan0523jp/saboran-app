@@ -46,7 +46,7 @@ function setSettingsListHidden(hidden) {
     c.classList.toggle("hidden", hidden));
 }
 /* バージョン表示: アプデのたびにここを増やす */
-const APP_VERSION = "1.00.115";
+const APP_VERSION = "1.00.118";
 (function renderSettingsVersion() {
   const el = $("settings-version");
   if (el) el.textContent = `バージョン ${APP_VERSION}`;
@@ -2887,7 +2887,7 @@ function attachLongPressMain(box) {
       cancel();
       timer = setTimeout(async () => {
         timer = null;
-        if (!window.confirm(`${el.dataset.name}さんをメインのみまもりにしますか？\n評価設定と記録の削除はメインのみまもりが担当します。`)) return;
+        if (!window.confirm(`${el.dataset.name}さんをメインのみまもりにしますか？\n評価設定と記録の削除、予約の変更はメインのみまもりが担当します。`)) return;
         const { error } = await sb.rpc("set_main_supervisor", { p_pair_id: el.dataset.mainPair });
         if (error) { alert(`変更できませんでした: ${error.message}`); return; }
         await refresh();
@@ -3944,6 +3944,12 @@ async function loadSupervisor() {
     }
     return "";
   };
+  // サボらん本人が隠した記録は、メインのみまもりにだけ「削除」バッジ付きで残す
+  // （消してよければメインが長押しで実削除でき、残したければそのまま残せる）。
+  // メインでないみまもりにはバッジを出さない（実削除もできないため）。
+  const performerDeletedBadge = (s) =>
+    s.performer_hidden_at && s.performer_id !== currentUser.id && mainPerformerIds.has(s.performer_id)
+      ? '<span class="badge bad">削除</span>' : "";
   const rowHtml = (s, withActions) => {
     const notes = gapNote(s).trim();
     return `
@@ -3952,7 +3958,7 @@ async function loadSupervisor() {
         <span class="h-date">${esc(fmtDateTime(s.started_at))}</span>
         <span class="h-name">${esc(names[s.performer_id])}</span>
         <span class="h-task">${esc(s.task_name)}</span>
-        <span class="h-right">${historyPill(s, leaveCounts[s.id])}${historyBadge(s)}${rankBadgeHtml(s, leaveCounts[s.id])}</span>
+        <span class="h-right">${historyPill(s, leaveCounts[s.id])}${historyBadge(s)}${performerDeletedBadge(s)}${rankBadgeHtml(s, leaveCounts[s.id])}</span>
       </div>
       ${notes ? `<div class="row-leave">${notes}</div>` : ""}
       ${leaveDetail(s)}
@@ -4035,7 +4041,7 @@ async function loadSupervisor() {
       <div class="recent-line">
         <span class="recent-when">${esc(fmtDateTime(x.started_at))}</span>
         <span class="recent-task">${esc(x.task_name)}</span>
-        <span class="recent-right">${historyPill(x, leaveCounts[x.id])}${historyBadge(x)}${rankBadgeHtml(x, leaveCounts[x.id])}</span>
+        <span class="recent-right">${historyPill(x, leaveCounts[x.id])}${historyBadge(x)}${performerDeletedBadge(x)}${rankBadgeHtml(x, leaveCounts[x.id])}</span>
       </div>`).join("");
     return `
     <button type="button" class="recent-toggle" data-recent="${performerId}">最近の記録 ${open ? "▾" : "▸"}</button>
@@ -4351,13 +4357,17 @@ function applyTheme(theme) {
   const dark = theme === "dark";
   document.body.classList.toggle("dark", dark);
   $("btn-theme").textContent = dark ? "☀️ ライト" : "🌙 ダーク";
+  const drawerDark = $("btn-drawer-dark");
+  if (drawerDark) drawerDark.textContent = dark ? "☀️ ライトにする" : "🌙 ダークにする";
 }
-applyTheme(localStorage.getItem("pomodoro-theme") || "light");
-$("btn-theme").addEventListener("click", () => {
+function toggleDark() {
   const next = document.body.classList.contains("dark") ? "light" : "dark";
   localStorage.setItem("pomodoro-theme", next);
   applyTheme(next);
-});
+}
+applyTheme(localStorage.getItem("pomodoro-theme") || "light");
+$("btn-theme").addEventListener("click", toggleDark);
+$("btn-drawer-dark").addEventListener("click", toggleDark);
 
 /* ---------- タイマーの色（トップの丸で選択、端末に記憶。作業中は行ごと隠れる） ---------- */
 function applyAccent(color) {
@@ -4819,9 +4829,10 @@ $("btn-done-ok").addEventListener("click", () => $("done-modal").classList.add("
    キャンセル不可トグルをオンにした予約は、サボらん側では逃げられない
    （一覧からも準備中も編集・キャンセルできない）。オフの予約はサボらん側でも
    編集・キャンセルできる（編集は自分が作った予約のみで、新規作成＋旧予約
-   削除。キャンセルは delete_reservation）。みまもり側は、選択中の相手の
-   サーバー予約なら誰が作ったものでも、キャンセル不可でも編集・キャンセル
-   できる（編集は新規作成＋旧予約削除）。
+   削除。キャンセルは delete_reservation）。みまもり側はメインのみまもり
+   だけが、選択中の相手のサーバー予約なら誰が作ったものでも、キャンセル
+   不可でも新規・編集・キャンセルできる（編集は新規作成＋旧予約削除）。
+   メインでないみまもりは見るだけ（新規・編集・削除ボタンは出さない）。
    時刻になったらそのまま予約時のタイマー設定で自動開始する。
    アプリを閉じている間・裏では動けないため、開いた瞬間に判定する。
    遅れて開いた分は「○分遅刻（離脱扱い）」と表示する（サーバー記録への
@@ -5013,7 +5024,8 @@ function renderReserveTargetSelect() {
   }
   syncReserveTargetId();
   updateReserveFormTitle();
-  $("btn-reserve-new").disabled = !reserveTargetId;
+  // 新規予約もメインのみまもりだけ（メインでない相手は見るだけ）
+  $("btn-reserve-new").disabled = !reserveTargetId || !mainPerformerIds.has(reserveTargetId);
   if (supPartners.length === 0) {
     box.innerHTML = '<p class="muted">みまもる相手がいません。登録タブでペアを作ってください。</p>';
     return;
@@ -5403,8 +5415,9 @@ async function fetchCycleStateEndMs(targetId) {
     return null;
   }
 }
-/* みまもり側は、選択中の相手のサーバー予約なら誰が作ったものでも
-   キャンセル不可でも編集・キャンセル可（相手が自分で作った分も含む）。
+/* みまもり側はメインのみまもりだけ、選択中の相手のサーバー予約なら
+   誰が作ったものでもキャンセル不可でも編集・キャンセル可（相手が自分で
+   作った分も含む）。メインでないみまもりは見るだけ。
    サボらん側はキャンセル可の予約だけ（編集は自分が作った予約のみ、
    みまもりが作った予約はキャンセルのみ可）。 */
 function isMyServerReservation(r) {
@@ -5415,11 +5428,18 @@ function isPartnerReservation(r) {
     supPartners.some((p) => p.id === r.performerId) &&
     (!reserveTargetId || r.performerId === reserveTargetId));
 }
+function isMainSupervisorFor(performerId) {
+  return !!(performerId && mainPerformerIds.has(performerId));
+}
 function canEditReservation(r) {
-  return isSupervisorRole() ? isPartnerReservation(r) : (r.cancelable && isMyServerReservation(r));
+  return isSupervisorRole()
+    ? (isPartnerReservation(r) && isMainSupervisorFor(r.performerId))
+    : (r.cancelable && isMyServerReservation(r));
 }
 function canCancelReservation(r) {
-  return isSupervisorRole() ? isPartnerReservation(r) : !!r.cancelable;
+  return isSupervisorRole()
+    ? (isPartnerReservation(r) && isMainSupervisorFor(r.performerId))
+    : !!r.cancelable;
 }
 function renderReserveList() {
   syncReservationNotifications();
@@ -5679,7 +5699,7 @@ setInterval(() => {
 }, 1000);
 /* フォームを開く。editId があればその予約を編集、なければ新規 */
 function openReserveForm(editId) {
-  if (!editId && isSupervisorRole() && !reserveTargetId) return; // 全員・相手なしでは新規予約できない
+  if (!editId && isSupervisorRole() && !isMainSupervisorFor(reserveTargetId)) return; // 全員・相手なし・メインでない相手では新規予約できない
   openReservePanel();
   $("reserve-error").textContent = "";
   if (editId) {
@@ -5841,6 +5861,11 @@ $("btn-reserve-add").addEventListener("click", async () => {
     $("reserve-error").textContent = sup
       ? "予約する相手を選んでください。"
       : "ログインしてください。";
+    return;
+  }
+  // フォームを開いた後にメインが変わった場合も、メインでなければ保存させない
+  if (sup && !isMainSupervisorFor(targetId)) {
+    $("reserve-error").textContent = "予約を変更できるのはメインのみまもりだけだよ。";
     return;
   }
   $("btn-reserve-add").disabled = true;
