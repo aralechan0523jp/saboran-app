@@ -46,7 +46,7 @@ function setSettingsListHidden(hidden) {
     c.classList.toggle("hidden", hidden));
 }
 /* バージョン表示: アプデのたびにここを増やす */
-const APP_VERSION = "1.00.121";
+const APP_VERSION = "1.00.123";
 (function renderSettingsVersion() {
   const el = $("settings-version");
   if (el) el.textContent = `バージョン ${APP_VERSION}`;
@@ -4360,7 +4360,8 @@ function subscribeRealtime() {
 function applyTheme(theme) {
   const dark = theme === "dark";
   document.body.classList.toggle("dark", dark);
-  $("btn-theme").textContent = dark ? "☀️ ライト" : "🌙 ダーク";
+  $("icon-moon").classList.toggle("hidden", dark);
+  $("icon-sun").classList.toggle("hidden", !dark);
   const drawerDark = $("btn-drawer-dark");
   if (drawerDark) drawerDark.textContent = dark ? "☀️ ライトにする" : "🌙 ダークにする";
 }
